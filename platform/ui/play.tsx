@@ -101,6 +101,7 @@ export function Setup({
     [rated, rate] = useState(true),
     [names, edit] = useState(["", "", "", ""]),
     [results, found] = useState<{ name: string; _id: string }[]>([]),
+    [sent, request] = useState(""),
     [slot, select] = useState(0);
   const official = !!user && !ref && rated;
   const players = names
@@ -253,6 +254,29 @@ export function Setup({
         active
         on={start}
       />
+      {ref && !!user && (
+        <>
+          <Text style={css.body}>
+            Before play, ask Player 1 to create a separate rated match and
+            invite you. For a completed match, a participant must submit their
+            own result for independent confirmation.
+          </Text>
+          <Button
+            title="Request Player Setup"
+            on={() =>
+              run(async () => {
+                await api("setup", { target: players[0], sport: r.sport });
+                request(players[0]);
+              })
+            }
+          />
+          {!!sent && (
+            <Text style={css.body}>
+              Request sent to @{sent}. Wait for a referee invitation in History.
+            </Text>
+          )}
+        </>
+      )}
     </View>
   );
 }
@@ -586,6 +610,9 @@ export function Court({
           />
           <Button title="Abandon match" on={() => send("abandon")} />
         </View>
+      )}
+      {owner && !live && !local && m.watch && (
+        <Button title="Disable spectator link" on={() => send("unshare")} />
       )}
       {m.log?.slice(0, 8).map(({ revision, request: a }) => (
         <Text style={css.body} key={revision}>

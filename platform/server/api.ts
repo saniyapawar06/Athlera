@@ -270,6 +270,37 @@ export async function createApi(
     res.locals.session = auth._id;
     next();
   });
+  api.post(
+    "/setup",
+    rateLimit({ limit: 12, windowMs: 60000 }),
+    async (req, res) => {
+      const { target, sport } = z
+        .strictObject({ target: handle, sport: z.enum(sports) })
+        .parse(req.body);
+      const u: string = res.locals.user;
+      requireThat(
+        target !== u && (await users.findOne({ _id: target })),
+        "Choose another registered player",
+        400,
+      );
+      const key = [u, target, sport].join("-");
+      await alerts.updateOne(
+        { _id: key },
+        {
+          $set: {
+            user: target,
+            title: "Start " + sport + " for @" + u + " to referee",
+            match: "",
+            setup: sport,
+            read: false,
+            created: new Date().toISOString(),
+          },
+        },
+        { upsert: true },
+      );
+      res.json({ ok: true });
+    },
+  );
   api.get("/inbox", async (_, res) => {
     const user = res.locals.user;
     res.json({

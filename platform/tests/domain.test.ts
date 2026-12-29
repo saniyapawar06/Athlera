@@ -205,3 +205,19 @@ test("A13 league and knockout", () => {
   assert.equal(champ, "1");
   assert.equal(k.filter((x) => x.players.length === 2).length, 12);
 });
+
+test("A12 seven-game anomaly threshold is reachable", () => {
+  const rows = [
+    [11, 9],
+    [0, 11],
+    [11, 9],
+    [0, 11],
+    [11, 9],
+    [0, 11],
+    [11, 9],
+  ];
+  const winner = validate({ ...rules("Table Tennis"), best: 7 }, rows);
+  const result = rating("Table Tennis", [], [800, 1200], winner, rows);
+  assert.ok(result.margin < 0.08);
+  assert.equal(result.anomaly, 0.7);
+});

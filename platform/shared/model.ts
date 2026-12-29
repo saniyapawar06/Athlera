@@ -61,6 +61,7 @@ export type Competition = {
   ratings: Record<string, number>;
 };
 export type AlertRow = {
+  setup?: Sport;
   _id: string;
   user: string;
   match: string;

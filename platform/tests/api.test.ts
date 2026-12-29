@@ -73,7 +73,15 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
   const act = async (u: string, op: string, extra = {}) => {
     m = await api(u, "matches/" + m._id, cmd(op, extra));
   };
+  await api("referee", "setup", { target: "alpha", sport: "Squash" });
+  assert.equal((await api("alpha", "inbox")).alerts[0].setup, "Squash");
+  await api("alpha", "setup", { target: "alpha", sport: "Squash" }, 400);
   const point = { rally: { team: 0, call: "Point" } };
+  const stale = cmd("score", point);
+  await api("bravo", "matches/" + m._id, stale, 403);
+  await act("alpha", "score", point);
+  await api("alpha", "matches/" + m._id, stale, 409);
+  await act("alpha", "score", { rally: { call: "Undo", team: 0 } });
   await act("alpha", "invite", { target: "referee" });
   await act("referee", "accept");
   await act("referee", "score", point);

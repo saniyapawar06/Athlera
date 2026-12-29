@@ -517,7 +517,10 @@ export default function App() {
                                     (x) => x._id !== a._id,
                                   ),
                                 });
-                                open(await api("matches/" + a.match));
+                                if (a.setup) {
+                                  choose(a.setup);
+                                  navigate("Score Match");
+                                } else open(await api("matches/" + a.match));
                               })
                             }
                           />
