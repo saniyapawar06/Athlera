@@ -1,0 +1,652 @@
+import React, { useState, useEffect, useRef } from "react";
+import {
+  Text,
+  View,
+  ScrollView,
+  Pressable,
+  useWindowDimensions,
+  ActivityIndicator,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Feather } from "@expo/vector-icons";
+import {
+  Button,
+  Field,
+  Choice,
+  c,
+  css,
+  Logo,
+  api,
+  web,
+  type Run,
+} from "../ui/core";
+import { Setup, Court, Display, scoreline, type Local } from "../ui/play";
+import { Cups } from "../ui/competitions";
+import { sports, type Sport } from "../shared/scoring";
+import { digits } from "../shared/ratings";
+import type { Profile, Match } from "../shared/model";
+function Access({
+  enter,
+  run,
+}: {
+  enter: (guest: boolean) => Promise<void>;
+  run: Run;
+}) {
+  const [signup, toggle] = useState(false),
+    [email, mail] = useState(""),
+    [password, pass] = useState(""),
+    [name, set] = useState(""),
+    [handle, tag] = useState(""),
+    [selected, pick] = useState<Sport[]>([]);
+  return (
+    <View
+      style={{ gap: 24, width: "100%", maxWidth: 450, alignSelf: "center" }}
+    >
+      <Logo />
+      <Text style={css.label}>Era of the athlete</Text>
+      <View style={css.card}>
+        <Text style={css.title}>
+          {signup ? "Create your profile" : "Sign in"}
+        </Text>
+        <Field
+          label="Email"
+          value={email}
+          onChangeText={mail}
+          keyboardType="email-address"
+        />
+        <Field
+          label="Password"
+          placeholder="At least 10 characters"
+          value={password}
+          onChangeText={pass}
+          secureTextEntry
+        />
+        {signup && (
+          <>
+            <Field label="Display name" value={name} onChangeText={set} />
+            <Field
+              label="Handle"
+              placeholder="3–24 letters, digits or underscores"
+              value={handle}
+              onChangeText={tag}
+            />
+            <Text style={css.body}>Choose your sports</Text>
+            <View style={css.row}>
+              {sports.map((s) => (
+                <Button
+                  key={s}
+                  title={s}
+                  active={selected.includes(s)}
+                  on={() =>
+                    pick(
+                      selected.includes(s)
+                        ? selected.filter((x) => x !== s)
+                        : [...selected, s],
+                    )
+                  }
+                />
+              ))}
+            </View>
+          </>
+        )}
+        <Button
+          active
+          title={signup ? "Create account" : "Sign in"}
+          on={() =>
+            run(async () => {
+              await api(signup ? "signup" : "login", {
+                email: email.trim(),
+                password,
+                name,
+                _id: handle,
+                selected,
+              });
+              await enter(false);
+            })
+          }
+        />
+        <Button
+          title={signup ? "Already registered? Sign in" : "New here? Sign up"}
+          on={() => toggle(!signup)}
+        />
+      </View>
+      <Button
+        title="Continue as Guest"
+        icon="arrow-right"
+        on={() => run(() => enter(true))}
+      />
+    </View>
+  );
+}
+const tabs = [
+  "Home",
+  "Competitions",
+  "Score Match",
+  "History",
+  "Profile",
+] as const;
+const icons = ["home", "award", "plus-circle", "clock", "user"] as const;
+type Page = (typeof tabs)[number] | "Match" | "Rankings" | "Sport";
+export default function App() {
+  const { width } = useWindowDimensions(),
+    wide = width >= 880;
+  const [ready, show] = useState(false),
+    [guest, visit] = useState(false),
+    [me, profile] = useState<Profile>(),
+    [list, history] = useState<Local[]>([]),
+    [page, go] = useState<Page>("Home"),
+    [sport, choose] = useState<Sport>("Squash"),
+    [m, set] = useState<Local>(),
+    [error, warn] = useState(""),
+    [busy, spin] = useState(false),
+    [rankings, rank] = useState<Profile[]>([]),
+    [filter, by] = useState<Sport | "Universal">("Universal"),
+    [name, edit] = useState("");
+  const lock = useRef(false),
+    scroll = useRef<ScrollView>(null);
+  const token =
+    web && typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("watch")
+      : null;
+  const run: Run = async (fn) => {
+    if (lock.current) return;
+    lock.current = true;
+    spin(true);
+    warn("");
+    try {
+      await fn();
+    } catch (e) {
+      warn((e as Error).message);
+      if ((e as Error).message === "Sign in to continue") profile(undefined);
+    } finally {
+      lock.current = false;
+      spin(false);
+    }
+  };
+  async function enter(isGuest: boolean) {
+    const user = isGuest ? undefined : await api<Profile>("me");
+    const draft = await AsyncStorage.getItem("practice");
+    const matches = isGuest ? [] : await api<Match[]>("matches");
+    if (draft) matches.push(JSON.parse(draft));
+    history(matches);
+    profile(user);
+    edit(user?.name ?? "");
+    visit(isGuest);
+  }
+  useEffect(() => {
+    if (token) {
+      const refresh = () =>
+        api<Local>("watch/" + encodeURIComponent(token))
+          .then((data) => {
+            set(data);
+            show(true);
+            warn("");
+          })
+          .catch(() => {
+            set(undefined);
+            show(true);
+            warn("Spectator link unavailable");
+          });
+      refresh();
+      const id = setInterval(refresh, 1000);
+      return () => clearInterval(id);
+    }
+    Promise.all([
+      new Promise((resolve) => setTimeout(resolve, 700)),
+      enter(false).catch((e) => {
+        if (e.message !== "Sign in to continue")
+          warn("Offline · guest practice is available");
+      }),
+    ]).then(() => show(true));
+  }, []);
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [page]);
+  const id = me?._id ?? "";
+  function navigate(next: Page) {
+    warn("");
+    go(next);
+    if (["Home", "History", "Profile"].includes(next)) run(() => enter(guest));
+  }
+  function open(next: Local) {
+    set(next);
+    go("Match");
+  }
+  const rankingsFor = (s: Sport | "Universal") =>
+    run(async () => {
+      rank(
+        await api(
+          "rankings" +
+            (s === "Universal" ? "" : "?sport=" + encodeURIComponent(s)),
+        ),
+      );
+      by(s);
+      go("Rankings");
+    });
+  const log = (arr: Match[]) =>
+    arr.length ? (
+      arr.map((x) => (
+        <Pressable
+          key={x._id}
+          accessibilityRole="button"
+          onPress={() => open(x)}
+          style={css.line}
+        >
+          <Text style={css.label}>
+            {x.rules.sport} · {x.state}
+            {!x.rated && x.state !== "Unranked" ? " · Unranked" : ""}
+          </Text>
+          <Text style={css.h}>{x.players.join("  /  ")}</Text>
+          <Text style={css.body}>
+            {new Date(x.created).toLocaleDateString()} {scoreline(x)} ›
+          </Text>
+        </Pressable>
+      ))
+    ) : (
+      <Text style={css.body}>No matches yet. Start with Score Match.</Text>
+    );
+  const cards = (
+    <View style={{ gap: 10 }}>
+      {sports.map((s, i) => {
+        const skill = me?.skills[s];
+        return (
+          <Pressable
+            accessibilityRole="button"
+            key={s}
+            onPress={() => {
+              choose(s);
+              navigate("Sport");
+            }}
+            style={[
+              css.row,
+              { backgroundColor: c.panel, padding: 16, borderRadius: 13 },
+            ]}
+          >
+            <View
+              style={{
+                height: 42,
+                width: 4,
+                borderRadius: 2,
+                backgroundColor: [
+                  "#60defa",
+                  "#9a92ff",
+                  "#a2dea8",
+                  "#ffb57d",
+                  "#e78fd5",
+                  "#eddb79",
+                ][i],
+              }}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={css.h}>{s}</Text>
+              <Text style={css.body}>
+                {!skill
+                  ? "Start rating"
+                  : skill.count < 5
+                    ? "Provisional · " + skill.count + "/5"
+                    : skill.wins + " wins"}
+              </Text>
+            </View>
+            <Text style={css.h}>{skill?.value.toFixed(digits(s)) ?? "—"}</Text>
+            <Feather name="chevron-right" size={18} color={c.muted} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+  const skill = me?.skills[sport];
+  const nav = (
+    <View
+      style={
+        wide
+          ? {
+              gap: 12,
+              width: 207,
+              padding: 16,
+              borderRightWidth: 1,
+              borderColor: c.edge,
+            }
+          : {
+              flexDirection: "row",
+              borderTopWidth: 1,
+              borderColor: c.edge,
+              paddingVertical: 7,
+            }
+      }
+    >
+      {wide && (
+        <View style={{ marginVertical: 24 }}>
+          <Logo />
+        </View>
+      )}
+      {tabs.map((x, i) => (
+        <Pressable
+          key={x}
+          accessibilityLabel={x}
+          accessibilityRole="button"
+          onPress={() => navigate(x)}
+          style={[
+            wide
+              ? { flexDirection: "row", paddingHorizontal: 12 }
+              : { flex: 1 },
+            {
+              gap: 6,
+              minHeight: 55,
+              alignItems: "center",
+              justifyContent: wide ? "flex-start" : "center",
+              borderRadius: 13,
+              backgroundColor: i === 2 ? c.purple : page === x ? c.panel : c.bg,
+            },
+          ]}
+        >
+          <Feather
+            name={icons[i]}
+            size={20}
+            color={page === x ? c.cyan : c.ink}
+          />
+          <Text
+            style={{
+              textAlign: "center",
+              color: page === x ? c.cyan : c.ink,
+              fontSize: wide ? 15 : 11,
+              fontWeight: "600",
+            }}
+          >
+            {!wide && i === 1 ? "Compete" : x}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+  if (!ready)
+    return (
+      <View
+        style={[
+          css.fill,
+          { justifyContent: "center", alignItems: "center", gap: 15 },
+        ]}
+      >
+        <Logo />
+        <Text style={css.label}>Era of the athlete</Text>
+      </View>
+    );
+  const signed = !!me || guest;
+  return (
+    <SafeAreaView
+      style={[css.fill, { flexDirection: wide ? "row" : "column" }]}
+    >
+      {wide && signed && nav}
+      <View style={css.fill}>
+        {!!error && (
+          <Pressable
+            onPress={() => warn("")}
+            style={{ backgroundColor: "#752d46", padding: 14 }}
+          >
+            <Text accessibilityRole="alert" style={css.btnText}>
+              {error}
+            </Text>
+          </Pressable>
+        )}
+        {busy && (
+          <ActivityIndicator
+            color={c.cyan}
+            style={{ position: "absolute", right: 8, top: 8, zIndex: 4 }}
+          />
+        )}
+        <ScrollView
+          ref={scroll}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            padding: wide ? 36 : 14,
+            gap: 18,
+            width: "100%",
+            maxWidth: 1040,
+            alignSelf: "center",
+            flexGrow: 1,
+            justifyContent: signed ? "flex-start" : "center",
+          }}
+        >
+          {token ? (
+            <>
+              <Logo />
+              {m && <Display m={m} />}
+            </>
+          ) : !signed ? (
+            <Access enter={enter} run={run} />
+          ) : (
+            <>
+              {!wide && <Logo />}
+              <View style={[css.row, { justifyContent: "space-between" }]}>
+                <Text style={css.title}>
+                  {page === "Home"
+                    ? me
+                      ? "Hi, " + me.name
+                      : "Guest practice"
+                    : page === "Sport"
+                      ? sport
+                      : page}
+                </Text>
+                {["Match", "Rankings", "Sport"].includes(page) && (
+                  <Button
+                    title="Back"
+                    icon="arrow-left"
+                    on={() => navigate(page === "Match" ? "History" : "Home")}
+                  />
+                )}
+              </View>
+              {page === "Home" && (
+                <>
+                  <View
+                    style={{ flexDirection: wide ? "row" : "column", gap: 24 }}
+                  >
+                    <View style={{ flex: wide ? 1 : undefined, gap: 16 }}>
+                      {me && (
+                        <View
+                          style={[
+                            css.card,
+                            {
+                              backgroundColor: "#171b40",
+                              borderColor: "#393879",
+                            },
+                          ]}
+                        >
+                          <Text style={css.label}>Universal Athlete Score</Text>
+                          <Text style={css.number}>{me.uas}</Text>
+                          <Text style={css.body}>
+                            {
+                              Object.values(me.skills).filter(
+                                (x) => x.count >= 5,
+                              ).length
+                            }{" "}
+                            of 6 sports established · Five verified results per
+                            sport
+                          </Text>
+                          <Button
+                            title="Rankings"
+                            icon="bar-chart-2"
+                            on={() => rankingsFor("Universal")}
+                          />
+                        </View>
+                      )}
+                      <Button
+                        title="Score Match"
+                        active
+                        icon="plus-circle"
+                        on={() => {
+                          choose("Squash");
+                          navigate("Score Match");
+                        }}
+                      />
+                      {me && (
+                        <Button
+                          title="Competitions & Events"
+                          icon="calendar"
+                          on={() => navigate("Competitions")}
+                        />
+                      )}
+                      <Text style={css.h}>Recent matches</Text>
+                      {log(list.slice(0, 4))}
+                    </View>
+                    <View style={{ flex: wide ? 1.15 : undefined, gap: 16 }}>
+                      <Text style={css.h}>My sports</Text>
+                      {cards}
+                    </View>
+                  </View>
+                </>
+              )}
+              {page === "Sport" && (
+                <>
+                  <Text style={css.body}>
+                    {skill
+                      ? skill.value +
+                        " rating · Peak " +
+                        skill.peak +
+                        " · " +
+                        skill.wins +
+                        " wins · " +
+                        skill.run +
+                        " win streak"
+                      : "Your first rated match starts your provisional rating."}
+                  </Text>
+                  <Button
+                    active
+                    title="Score Match"
+                    on={() => navigate("Score Match")}
+                  />
+                  {me && (
+                    <Button title="Leaderboard" on={() => rankingsFor(sport)} />
+                  )}
+                  {log(list.filter((x) => x.rules.sport === sport))}
+                </>
+              )}
+              {page === "Score Match" && (
+                <Setup user={id} sport={sport} run={run} open={open} />
+              )}
+              {page === "Match" && m && (
+                <Court
+                  key={m._id}
+                  match={m}
+                  user={m._id === "guest" ? "" : id}
+                  set={(next) =>
+                    set((old) =>
+                      old &&
+                      old._id === next._id &&
+                      old.revision <= next.revision
+                        ? next
+                        : old,
+                    )
+                  }
+                  run={run}
+                />
+              )}
+              {page === "History" && (
+                <>
+                  <Button title="Refresh" on={() => run(() => enter(guest))} />
+                  <Text style={css.h}>Played & invited</Text>
+                  {log(
+                    list.filter((x) =>
+                      x.origin !== "Refereeing" &&
+                      x.scorer === id &&
+                      x.owner !== id
+                        ? false
+                        : x.origin !== "Refereeing",
+                    ),
+                  )}
+                  <Text style={css.h}>Matches scored</Text>
+                  {log(
+                    list.filter(
+                      (x) =>
+                        x.origin === "Refereeing" ||
+                        (x.scorer === id && x.owner !== id),
+                    ),
+                  )}
+                </>
+              )}
+              {page === "Rankings" && (
+                <>
+                  <Choice
+                    items={["Universal", ...sports] as const}
+                    value={filter}
+                    on={rankingsFor}
+                  />
+                  {!rankings.length && (
+                    <Text style={css.body}>
+                      Rankings appear after five verified matches in a sport.
+                    </Text>
+                  )}
+                  {rankings.map((p, i) => {
+                    const val = (x: Profile) =>
+                      filter === "Universal" ? x.uas : x.skills[filter]!.value;
+                    return (
+                      <Text
+                        key={p._id}
+                        style={[css.h, p._id === id && { color: c.cyan }]}
+                      >
+                        {rankings.findIndex((x) => val(x) === val(p)) + 1} @
+                        {p._id} {val(p)}
+                      </Text>
+                    );
+                  })}
+                </>
+              )}
+              {page === "Competitions" && me && (
+                <Cups open={open} run={run} user={id} />
+              )}
+              {(page === "Profile" || (guest && page === "Competitions")) && (
+                <>
+                  {me && (
+                    <>
+                      <Text style={css.h}>@{id}</Text>
+                      <Field
+                        label="Display name"
+                        value={name}
+                        onChangeText={edit}
+                      />
+                      <Button
+                        title="Save profile"
+                        on={() =>
+                          run(async () => {
+                            await api("me", { name });
+                            await enter(false);
+                          })
+                        }
+                      />
+                      <Text style={css.h}>Personal records</Text>
+                      {sports.map((s) => {
+                        const x = me.skills[s];
+                        return (
+                          x && (
+                            <Text key={s} style={css.body}>
+                              {s} · Peak {x.peak} · {x.wins} wins · Best run{" "}
+                              {x.best} · {Math.round(me.percentiles[s]! * 100)}%{" "}
+                              {x.count < 5 ? "provisional" : ""}
+                            </Text>
+                          )
+                        );
+                      })}
+                    </>
+                  )}
+                  <Button
+                    title={me ? "Sign out" : "Sign in or create account"}
+                    on={() =>
+                      run(async () => {
+                        if (me) await api("logout", {});
+                        profile(undefined);
+                        visit(false);
+                        history([]);
+                        set(undefined);
+                        go("Home");
+                      })
+                    }
+                  />
+                </>
+              )}
+            </>
+          )}
+        </ScrollView>
+      </View>
+      {!wide && signed && nav}
+    </SafeAreaView>
+  );
+}
