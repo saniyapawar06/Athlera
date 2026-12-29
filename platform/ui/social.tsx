@@ -1,3 +1,5 @@
+import { colors, sportAccent } from "./theme";
+import { Section } from "./dashboard";
 import React, { useState, useEffect } from "react";
 import { View, Text } from "react-native";
 import { api, Button, Field, Choice, css, type Run } from "./core";
@@ -62,7 +64,18 @@ export function Social({ user, run }: { user: string; run: Run }) {
           }}
         />
         {notes.map((n, i) => (
-          <View key={i} style={css.line}>
+          <View
+            key={i}
+            style={[
+              css.line,
+              {
+                maxWidth: "88%",
+                alignSelf: n.author === user ? "flex-end" : "flex-start",
+                backgroundColor:
+                  n.author === user ? colors.surfaceTertiary : colors.surface,
+              },
+            ]}
+          >
             <Text style={css.label}>
               {n.author} · {new Date(n.at).toLocaleTimeString()}
             </Text>
@@ -114,7 +127,7 @@ export function Social({ user, run }: { user: string; run: Run }) {
           />
         </View>
       )}
-      <Text style={css.h}>Play requests</Text>
+      <Section title="Play requests" />
       {!data.requests.length && (
         <Text style={css.body}>
           Respond to an open invitation to arrange a game.
@@ -159,7 +172,7 @@ export function Social({ user, run }: { user: string; run: Run }) {
           </View>
         );
       })}
-      <Text style={css.h}>Open games</Text>
+      <Section title="Open games" />
       <Field label="Filter by city" value={filter} onChangeText={find} />
       {data.posts
         .filter((p) => p.city.toLowerCase().includes(filter.toLowerCase()))
@@ -169,7 +182,13 @@ export function Social({ user, run }: { user: string; run: Run }) {
             liked = p.likes.includes(user),
             follow = data.following.includes(target);
           return (
-            <View key={id} style={css.card}>
+            <View
+              key={id}
+              style={[
+                css.card,
+                { borderLeftColor: sportAccent(p.sport), borderLeftWidth: 4 },
+              ]}
+            >
               <Text style={css.label}>
                 {p.sport} · {p.city}
               </Text>

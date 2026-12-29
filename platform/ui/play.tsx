@@ -1,6 +1,7 @@
+import { colors, font, sportAccent } from "./theme";
 import { usePending } from "./pending";
 import React, { useState, useEffect } from "react";
-import { Text, View, Pressable, Share } from "react-native";
+import { Text, View, Pressable, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import {
@@ -149,7 +150,7 @@ export function Setup({
     });
   }
   return (
-    <View style={css.card}>
+    <View style={{ gap: 16 }}>
       <Format r={r} set={set} />
       <Text style={css.label}>One-off match</Text>
       <Choice
@@ -183,7 +184,7 @@ export function Setup({
         </Text>
       )}
       {players.map((name, i) => (
-        <View key={i} style={{ gap: 8 }}>
+        <View key={i} style={{ gap: 8, flex: 1 }}>
           {r.doubles && i % 2 === 0 && (
             <Text style={css.label}>Team {i ? "B" : "A"}</Text>
           )}
@@ -297,49 +298,140 @@ export function Display({
 }) {
   const r = m.rules,
     b = m.board;
+  const { width } = useWindowDimensions();
+  const accent = sportAccent(r.sport);
   return (
-    <View style={css.card}>
-      <Text style={css.label}>
-        {r.sport} / {m.state} / {m.rated ? "Rated" : "Unranked"}
-      </Text>
+    <View style={{ gap: 12 }}>
+      <View style={[css.row, { justifyContent: "space-between" }]}>
+        <Text style={[css.h, { color: accent, letterSpacing: 2 }]}>
+          {r.sport.toUpperCase()}
+        </Text>
+        <Text style={css.label}>
+          {m.state} · {m.rated ? "Rated" : "Unranked"}
+        </Text>
+      </View>
       <Text style={css.body}>
-        Best of {r.best} · {r.variant} {scoreline(m)}
+        Best of {r.best} · {r.variant}
       </Text>
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        {[0, 1].map((i) => (
-          <Pressable
-            key={i}
-            accessibilityRole={point ? "button" : "text"}
-            accessibilityLabel={"Point for team " + (i ? "B" : "A")}
-            disabled={!point}
-            onPress={() => point?.(i)}
-            style={({ pressed }) => ({
-              flex: 1,
-              minHeight: 170,
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 9,
-              backgroundColor: pressed ? c.purple : i ? "#192f43" : "#272758",
-              borderRadius: 14,
-              padding: 10,
-            })}
-          >
-            <Text style={css.h}>
-              {m.players.filter((_, j) => side(r, j) === i).join(" / ")}
-            </Text>
-            <Text style={[css.number, { fontSize: 54 }]}>
-              {b.winner >= 0
-                ? b.rows.filter((row) => row[i] > row[1 - i]).length
-                : display(r, b, i)}
-            </Text>
-            {sets(r) && b.winner < 0 && (
-              <Text style={css.body}>Games {b.games[i]}</Text>
-            )}
-            <Text style={css.label}>
-              {b.winner === i ? "Winner" : point ? "+ Rally" : ""}
-            </Text>
-          </Pressable>
-        ))}
+      {!!b.rows.length && (
+        <View style={css.row}>
+          {scoreline(m)
+            .split("   ")
+            .map((x, i) => (
+              <View
+                key={i}
+                style={{
+                  borderWidth: 1,
+                  borderRadius: 4,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderColor: colors.borderStrong,
+                }}
+              >
+                <Text style={{ ...font.textBold, color: c.muted }}>{x}</Text>
+              </View>
+            ))}
+        </View>
+      )}
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {[0, 1].map((i) => {
+          const serving = b.winner < 0 && side(r, b.server) === i;
+          const won = b.rows.filter((row) => row[i] > row[1 - i]).length;
+          const highlighted = serving || b.winner === i;
+          return (
+            <Pressable
+              key={i}
+              accessibilityRole={point ? "button" : "text"}
+              accessibilityLabel={
+                point ? "Point for team " + (i ? "B" : "A") : undefined
+              }
+              disabled={!point}
+              onPress={() => point?.(i)}
+              style={({ pressed }) => ({
+                flex: 1,
+                minHeight: width < 400 ? 204 : 252,
+                gap: 6,
+                alignItems: "center",
+                justifyContent: "center",
+                borderWidth: 2,
+                borderColor: highlighted ? accent : c.edge,
+                borderRadius: 12,
+                backgroundColor: pressed ? colors.surfaceTertiary : c.panel,
+                padding: 8,
+              })}
+            >
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+              >
+                <Text
+                  style={{
+                    ...font.textBold,
+                    fontSize: 14,
+                    color: c.ink,
+                    textAlign: "center",
+                    flexShrink: 1,
+                  }}
+                >
+                  {m.players.filter((_, j) => side(r, j) === i).join(" / ")}
+                </Text>
+                {serving && (
+                  <View
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: accent,
+                    }}
+                  />
+                )}
+              </View>
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={[
+                  css.number,
+                  {
+                    color: highlighted ? accent : c.ink,
+                    fontSize: Math.min(104, width * 0.23),
+                    lineHeight: Math.min(112, width * 0.26),
+                  },
+                ]}
+              >
+                {b.winner >= 0 ? won : display(r, b, i)}
+              </Text>
+              <Text
+                style={[
+                  css.label,
+                  { fontSize: 10, letterSpacing: 1, textAlign: "center" },
+                ]}
+              >
+                {b.winner === i
+                  ? "Winner"
+                  : b.winner >= 0
+                    ? sets(r)
+                      ? "Sets"
+                      : "Games"
+                    : sets(r)
+                      ? "Sets " + won + " · Games " + b.games[i]
+                      : "Games " + won}
+              </Text>
+              {point && (
+                <Text
+                  style={[
+                    css.label,
+                    {
+                      fontSize: 9,
+                      textAlign: "center",
+                      color: serving ? accent : c.muted,
+                    },
+                  ]}
+                >
+                  {serving ? "Serving · " : ""}Tap for rally
+                </Text>
+              )}
+            </Pressable>
+          );
+        })}
       </View>
       {b.winner < 0 && (
         <Text style={css.body}>
@@ -507,30 +599,34 @@ export function Court({
       ) : (
         scorer &&
         live && (
-          <View style={css.row}>
-            <Button
-              title={m.board.paused ? "Resume" : "Pause"}
-              on={() => call(m.board.paused ? "Resume" : "Pause")}
-            />
-            {active && (
-              <>
-                <Button title="Let" on={() => call("Let")} />
-                <Button title="Service fault" on={() => call("Fault")} />
-                {r.sport === "Squash" &&
-                  !r.doubles &&
-                  [0, 1].map((i) => (
-                    <View key={i} style={{ gap: 8 }}>
-                      <Button
-                        title={"Stroke to " + m.players[i]}
-                        on={() => call("Stroke", i)}
-                      />
-                      <Button
-                        title={"No let against " + m.players[i]}
-                        on={() => call("No let", i)}
-                      />
-                    </View>
-                  ))}
-              </>
+          <View style={{ gap: 8 }}>
+            <View style={css.row}>
+              <Button
+                title={m.board.paused ? "Resume" : "Pause"}
+                on={() => call(m.board.paused ? "Resume" : "Pause")}
+              />
+              {active && (
+                <>
+                  <Button title="Let" on={() => call("Let")} />
+                  <Button title="Service fault" on={() => call("Fault")} />
+                </>
+              )}
+            </View>
+            {active && r.sport === "Squash" && !r.doubles && (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {[0, 1].map((i) => (
+                  <View key={i} style={{ gap: 8, flex: 1 }}>
+                    <Button
+                      title={"Stroke to " + m.players[i]}
+                      on={() => call("Stroke", i)}
+                    />
+                    <Button
+                      title={"No let against " + m.players[i]}
+                      on={() => call("No let", i)}
+                    />
+                  </View>
+                ))}
+              </View>
             )}
           </View>
         )
@@ -544,12 +640,40 @@ export function Court({
             {m.state === "Verified" ? "Rating change" : "Projected change"}
           </Text>
           <Text style={css.h}>{m.impact.explanation}</Text>
-          {m.impact.changes.map((x, i) => (
-            <Text key={i} style={css.body}>
-              {m.players[i]} {x.before} → {x.after} ({x.change > 0 ? "+" : ""}
-              {x.change})
-            </Text>
-          ))}
+          <View style={css.row}>
+            {m.impact.changes.map((x, i) => (
+              <View
+                key={i}
+                style={{
+                  backgroundColor: colors.surface,
+                  padding: 12,
+                  borderRadius: 8,
+                  flexBasis: "45%",
+                  flexGrow: 1,
+                  gap: 4,
+                }}
+              >
+                <Text style={css.label}>{m.players[i]}</Text>
+                <Text style={css.h}>
+                  {x.before} → {x.after}
+                </Text>
+                <Text
+                  style={{
+                    ...font.textBold,
+                    color:
+                      x.change > 0
+                        ? colors.sportSquash
+                        : x.change < 0
+                          ? colors.error
+                          : colors.onSurfaceSecondary,
+                  }}
+                >
+                  {x.change > 0 ? "+" : ""}
+                  {x.change}
+                </Text>
+              </View>
+            ))}
+          </View>
           <Text style={css.body}>
             Winner probability {Math.round(m.impact.probability * 100)}% ·
             Margin {Math.round(m.impact.margin * 100)}%

@@ -11,7 +11,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Feather } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { StyleSheet } from "react-native";
+import { colors, font, sportAccent, formatRating } from "../ui/theme";
+import { AthleteScore, Section, SportCard } from "../ui/dashboard";
 import {
   Button,
   Field,
@@ -45,12 +49,13 @@ function Access({
     <View
       style={{ gap: 24, width: "100%", maxWidth: 450, alignSelf: "center" }}
     >
-      <Logo />
-      <Text style={css.label}>Era of the athlete</Text>
-      <View style={css.card}>
-        <Text style={css.title}>
-          {signup ? "Create your profile" : "Sign in"}
-        </Text>
+      <Logo large />
+      <View style={{ gap: 16 }}>
+        <Choice
+          items={["Create account", "Sign in"]}
+          value={signup ? "Create account" : "Sign in"}
+          on={(v) => toggle(v === "Create account")}
+        />
         <Field
           label="Email"
           value={email}
@@ -108,16 +113,21 @@ function Access({
             })
           }
         />
-        <Button
-          title={signup ? "Already registered? Sign in" : "New here? Sign up"}
-          on={() => toggle(!signup)}
-        />
+      </View>
+      <View style={css.row}>
+        <View style={{ height: 1, flex: 1, backgroundColor: c.edge }} />
+        <Text style={css.label}>OR</Text>
+        <View style={{ height: 1, flex: 1, backgroundColor: c.edge }} />
       </View>
       <Button
         title="Continue as Guest"
         icon="arrow-right"
         on={() => run(() => enter(true))}
       />
+      <Text style={css.body}>
+        Guests can score practice matches on this device. Sign in for verified
+        ratings, competitions and messaging.
+      </Text>
     </View>
   );
 }
@@ -126,10 +136,11 @@ const tabs = [
   "Competitions",
   "Score Match",
   "Social",
-  "Profile",
+  "Rankings",
 ] as const;
-const icons = ["home", "award", "plus-circle", "users", "user"] as const;
-type Page = (typeof tabs)[number] | "History" | "Match" | "Rankings" | "Sport";
+const labels = ["Sports", "Compete", "Score", "Social", "Rankings"];
+const icons = ["trophy", "flame", "tennisball", "people", "podium"] as const;
+type Page = (typeof tabs)[number] | "Profile" | "History" | "Match" | "Sport";
 export default function App() {
   const { width } = useWindowDimensions(),
     wide = width >= 880;
@@ -253,130 +264,149 @@ export default function App() {
     ) : (
       <Text style={css.body}>No matches yet. Start with Score Match.</Text>
     );
-  const cards = (
-    <View style={{ gap: 10 }}>
-      {sports.map((s, i) => {
-        const skill = me?.skills[s];
-        return (
-          <Pressable
-            accessibilityRole="button"
-            key={s}
-            onPress={() => {
-              choose(s);
-              navigate("Sport");
-            }}
-            style={[
-              css.row,
-              { backgroundColor: c.panel, padding: 16, borderRadius: 13 },
-            ]}
-          >
-            <View
-              style={{
-                height: 42,
-                width: 4,
-                borderRadius: 2,
-                backgroundColor: [
-                  "#60defa",
-                  "#9a92ff",
-                  "#a2dea8",
-                  "#ffb57d",
-                  "#e78fd5",
-                  "#eddb79",
-                ][i],
-              }}
-            />
-            <View style={{ flex: 1 }}>
-              <Text style={css.h}>{s}</Text>
-              <Text style={css.body}>
-                {!skill
-                  ? "Start rating"
-                  : skill.count < 5
-                    ? "Provisional · " + skill.count + "/5"
-                    : skill.wins + " wins"}
-              </Text>
-            </View>
-            <Text style={css.h}>{skill?.value.toFixed(digits(s)) ?? "—"}</Text>
-            <Feather name="chevron-right" size={18} color={c.muted} />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
   const skill = me?.skills[sport];
   const nav = (
     <View
       style={
         wide
           ? {
+              width: 212,
+              padding: 20,
               gap: 12,
-              width: 207,
-              padding: 16,
               borderRightWidth: 1,
               borderColor: c.edge,
+              backgroundColor: c.panel,
             }
           : {
               flexDirection: "row",
               borderTopWidth: 1,
               borderColor: c.edge,
-              paddingVertical: 7,
+              paddingTop: 6,
+              paddingBottom: 8,
+              backgroundColor: c.panel,
             }
       }
     >
       {wide && (
-        <View style={{ marginVertical: 24 }}>
+        <View style={{ marginVertical: 20 }}>
           <Logo />
         </View>
       )}
-      {tabs.map((x, i) => (
-        <Pressable
-          key={x}
-          accessibilityLabel={x}
-          accessibilityRole="button"
-          onPress={() => navigate(x)}
-          style={[
-            wide
-              ? { flexDirection: "row", paddingHorizontal: 12 }
-              : { flex: 1 },
-            {
-              gap: 6,
-              minHeight: 55,
-              alignItems: "center",
-              justifyContent: wide ? "flex-start" : "center",
-              borderRadius: 13,
-              backgroundColor: i === 2 ? c.purple : page === x ? c.panel : c.bg,
-            },
-          ]}
-        >
-          <Feather
-            name={icons[i]}
-            size={20}
-            color={page === x ? c.cyan : c.ink}
-          />
-          <Text
-            style={{
-              textAlign: "center",
-              color: page === x ? c.cyan : c.ink,
-              fontSize: wide ? 15 : 11,
-              fontWeight: "600",
-            }}
+      {tabs.map((x, i) => {
+        const active =
+          page === x ||
+          (x === "Home" && page === "Sport") ||
+          (x === "Score Match" && page === "Match");
+        const tint = active || i === 2 ? c.cyan : "#9AA6D9";
+        const icon = icons[i];
+        return (
+          <Pressable
+            key={x}
+            accessibilityLabel={x}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() =>
+              x === "Rankings" && me ? rankingsFor("Universal") : navigate(x)
+            }
+            style={({ pressed }) => [
+              wide
+                ? {
+                    flexDirection: "row",
+                    paddingHorizontal: 10,
+                    borderRadius: 8,
+                    backgroundColor: active
+                      ? colors.surfaceTertiary
+                      : "transparent",
+                    gap: 12,
+                  }
+                : { flex: 1, justifyContent: "flex-end", gap: 5 },
+              {
+                minHeight: 52,
+                alignItems: "center",
+                opacity: pressed ? 0.65 : 1,
+              },
+            ]}
           >
-            {!wide && i === 1 ? "Compete" : x}
-          </Text>
-        </Pressable>
-      ))}
+            {i === 2 ? (
+              <View
+                style={{
+                  width: wide ? 34 : 44,
+                  height: wide ? 34 : 44,
+                  borderRadius: 22,
+                  backgroundColor: c.purple,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginTop: wide ? 0 : -16,
+                  elevation: 5,
+                }}
+              >
+                <Ionicons name="tennisball" size={22} color="white" />
+              </View>
+            ) : (
+              <Ionicons
+                name={
+                  active
+                    ? icon
+                    : ((icon + "-outline") as React.ComponentProps<
+                        typeof Ionicons
+                      >["name"])
+                }
+                color={tint}
+                size={22}
+              />
+            )}
+            <Text
+              style={{
+                ...font.textBold,
+                color: tint,
+                fontSize: wide ? 12 : width < 360 ? 9 : 10,
+                letterSpacing: width < 360 ? 0.25 : 1,
+                textTransform: "uppercase",
+              }}
+            >
+              {labels[i]}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
   if (!ready)
     return (
-      <View
-        style={[
-          css.fill,
-          { justifyContent: "center", alignItems: "center", gap: 15 },
-        ]}
+      <LinearGradient
+        colors={["#04081C", "#0A1A4D", "#0A0E27"]}
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 12,
+        }}
       >
-        <Logo />
-        <Text style={css.label}>Era of the athlete</Text>
-      </View>
+        <Text
+          style={{
+            ...font.display,
+            fontSize: Math.min(76, width * 0.18),
+            letterSpacing: 5,
+            color: "white",
+            textShadowColor: "#2e6bffaa",
+            textShadowRadius: 24,
+            textShadowOffset: { width: 0, height: 0 },
+          }}
+        >
+          ATHLERA
+        </Text>
+        <View style={{ height: 4, width: 92, backgroundColor: "#4c8dff" }} />
+        <Text
+          style={{
+            ...font.textMedium,
+            letterSpacing: Math.min(8, width * 0.013),
+            color: "#aec1f0",
+            fontSize: 13,
+          }}
+        >
+          ERA OF THE ATHLETE
+        </Text>
+      </LinearGradient>
     );
   const signed = !!me || guest;
   return (
@@ -385,6 +415,21 @@ export default function App() {
     >
       {wide && signed && nav}
       <View style={css.fill}>
+        {signed && (
+          <>
+            <LinearGradient
+              colors={["#0A1A4D", "#0A0E27", "#070A1C"]}
+              locations={[0, 0.5, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <LinearGradient
+              colors={[colors.brand + "22", "transparent"]}
+              start={{ x: 0.9, y: 0 }}
+              end={{ x: 0.2, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </>
+        )}
         {!!error && (
           <Pressable
             onPress={() => warn("")}
@@ -405,10 +450,10 @@ export default function App() {
           ref={scroll}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
-            padding: wide ? 36 : 14,
+            padding: wide ? 32 : 16,
             gap: 18,
             width: "100%",
-            maxWidth: 1040,
+            maxWidth: page === "Home" ? 1100 : 780,
             alignSelf: "center",
             flexGrow: 1,
             justifyContent: signed ? "flex-start" : "center",
@@ -423,132 +468,180 @@ export default function App() {
             <Access enter={enter} run={run} />
           ) : (
             <>
-              {!wide && <Logo />}
-              <View style={[css.row, { justifyContent: "space-between" }]}>
-                <Text style={css.title}>
-                  {page === "Home"
-                    ? me
-                      ? "Hi, " + me.name
-                      : "Guest practice"
-                    : page === "Sport"
-                      ? sport
-                      : page}
-                </Text>
-                {["Match", "Rankings", "Sport"].includes(page) && (
+              <View style={[css.row, { flexWrap: "nowrap" }]}>
+                <View style={{ flex: 1 }}>
+                  {page === "Home" && (
+                    <Text style={[css.label, { fontSize: 10, color: c.cyan }]}>
+                      {me ? "WELCOME BACK" : "GUEST MODE"}
+                    </Text>
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    style={
+                      page === "Home"
+                        ? { ...font.display, fontSize: 28, color: c.ink }
+                        : [
+                            css.title,
+                            page === "Sport" && { color: sportAccent(sport) },
+                          ]
+                    }
+                  >
+                    {page === "Home"
+                      ? me?.name || "Athlete"
+                      : page === "Sport"
+                        ? sport
+                        : page}
+                  </Text>
+                </View>
+                {["Match", "Sport", "Profile", "History"].includes(page) && (
                   <Button
                     title="Back"
                     icon="arrow-left"
                     on={() => navigate(page === "Match" ? "History" : "Home")}
                   />
                 )}
+                {page !== "Profile" && (
+                  <Pressable
+                    accessibilityLabel="Profile"
+                    accessibilityRole="button"
+                    onPress={() => navigate("Profile")}
+                    style={{ padding: 8 }}
+                  >
+                    <Ionicons
+                      name="person-circle-outline"
+                      size={28}
+                      color={c.ink}
+                    />
+                  </Pressable>
+                )}
+                {page === "Home" && (
+                  <Pressable
+                    accessibilityLabel="History"
+                    accessibilityRole="button"
+                    onPress={() => navigate("History")}
+                    style={{ padding: 10 }}
+                  >
+                    <Ionicons name="time-outline" size={24} color={c.ink} />
+                  </Pressable>
+                )}
               </View>
               {page === "Home" && (
-                <>
-                  <View
-                    style={{ flexDirection: wide ? "row" : "column", gap: 24 }}
-                  >
-                    <View style={{ flex: wide ? 1 : undefined, gap: 16 }}>
-                      {me && (
-                        <View
-                          style={[
-                            css.card,
-                            {
-                              backgroundColor: "#171b40",
-                              borderColor: "#393879",
-                            },
-                          ]}
-                        >
-                          <Text style={css.label}>Universal Athlete Score</Text>
-                          <Text style={css.number}>{me.uas}</Text>
-                          <Text style={css.body}>
-                            {
-                              Object.values(me.skills).filter(
-                                (x) => x.count >= 5,
-                              ).length
-                            }{" "}
-                            of 6 sports established · Five verified results per
-                            sport
-                          </Text>
-                          <Button
-                            title="Rankings"
-                            icon="bar-chart-2"
-                            on={() => rankingsFor("Universal")}
-                          />
-                        </View>
-                      )}
-                      <Button
-                        title="Score Match"
-                        active
-                        icon="plus-circle"
+                <View
+                  style={{
+                    flexDirection: wide ? "row" : "column",
+                    gap: wide ? 24 : 16,
+                  }}
+                >
+                  <View style={{ flex: wide ? 1 : undefined, gap: 14 }}>
+                    {me ? (
+                      <AthleteScore me={me} list={list} awards={inbox.awards} />
+                    ) : (
+                      <View
+                        style={[
+                          css.card,
+                          { borderLeftWidth: 4, borderLeftColor: c.purple },
+                        ]}
+                      >
+                        <Text style={css.h}>Guest practice</Text>
+                        <Text style={css.body}>
+                          Score a match on this device, or sign in to start your
+                          rating.
+                        </Text>
+                        <Button
+                          title="Score Match"
+                          active
+                          on={() => navigate("Score Match")}
+                        />
+                      </View>
+                    )}
+                    {inbox.alerts.some((a) => !a.read) && (
+                      <Text style={css.h}>Notifications</Text>
+                    )}
+                    {inbox.alerts
+                      .filter((a) => !a.read)
+                      .slice(0, 5)
+                      .map((a) => (
+                        <Button
+                          key={a._id}
+                          icon="bell"
+                          title={a.title}
+                          on={() =>
+                            run(async () => {
+                              await api("inbox/" + a._id, {});
+                              receive({
+                                ...inbox,
+                                alerts: inbox.alerts.filter(
+                                  (x) => x._id !== a._id,
+                                ),
+                              });
+                              if (a.setup) {
+                                choose(a.setup);
+                                navigate("Score Match");
+                              } else open(await api("matches/" + a.match));
+                            })
+                          }
+                        />
+                      ))}
+
+                    {wide && (
+                      <>
+                        <Section title="Recent matches" />
+                        {log(list.slice(0, 4))}
+                      </>
+                    )}
+                  </View>
+                  <View style={{ flex: wide ? 1.12 : undefined }}>
+                    <Section title="My sports" />
+                    {sports.map((s) => (
+                      <SportCard
+                        key={s}
+                        sport={s}
+                        me={me}
                         on={() => {
-                          choose("Squash");
-                          navigate("Score Match");
+                          choose(s);
+                          navigate("Sport");
                         }}
                       />
-                      {me && (
-                        <Button
-                          title="Competitions & Events"
-                          icon="calendar"
-                          on={() => navigate("Competitions")}
-                        />
-                      )}
-                      <Button
-                        title="History"
-                        on={() => navigate("History")}
-                        icon="clock"
-                      />
-                      {inbox.alerts.some((a) => !a.read) && (
-                        <Text style={css.h}>Notifications</Text>
-                      )}
-                      {inbox.alerts
-                        .filter((a) => !a.read)
-                        .slice(0, 5)
-                        .map((a) => (
-                          <Button
-                            key={a._id}
-                            icon="bell"
-                            title={a.title}
-                            on={() =>
-                              run(async () => {
-                                await api("inbox/" + a._id, {});
-                                receive({
-                                  ...inbox,
-                                  alerts: inbox.alerts.filter(
-                                    (x) => x._id !== a._id,
-                                  ),
-                                });
-                                if (a.setup) {
-                                  choose(a.setup);
-                                  navigate("Score Match");
-                                } else open(await api("matches/" + a.match));
-                              })
-                            }
-                          />
-                        ))}
-                      <Text style={css.h}>Recent matches</Text>
-                      {log(list.slice(0, 4))}
-                    </View>
-                    <View style={{ flex: wide ? 1.15 : undefined, gap: 16 }}>
-                      <Text style={css.h}>My sports</Text>
-                      {cards}
-                    </View>
+                    ))}
+                    {!wide && (
+                      <View style={{ gap: 8, marginTop: 12 }}>
+                        <Section title="Recent matches" />
+                        {log(list.slice(0, 4))}
+                      </View>
+                    )}
                   </View>
-                </>
+                </View>
               )}
               {page === "Sport" && (
                 <>
-                  <Text style={css.body}>
-                    {skill
-                      ? skill.value +
-                        " rating · Peak " +
-                        skill.peak +
-                        " · " +
-                        skill.wins +
-                        " wins · " +
-                        skill.run +
-                        " win streak"
-                      : "Your first rated match starts your provisional rating."}
-                  </Text>
+                  <View
+                    style={[
+                      css.card,
+                      {
+                        borderLeftWidth: 4,
+                        borderLeftColor: sportAccent(sport),
+                      },
+                    ]}
+                  >
+                    <Text style={css.label}>Current rating</Text>
+                    {skill ? (
+                      <>
+                        <Text style={css.number}>
+                          {formatRating(skill.value, digits(sport))}
+                        </Text>
+                        <Text style={css.body}>
+                          Peak {formatRating(skill.peak, digits(sport))} ·{" "}
+                          {skill.wins} wins · {skill.run} win streak
+                        </Text>
+                      </>
+                    ) : (
+                      <Text style={css.body}>
+                        {me
+                          ? "Your first rated match starts your provisional rating."
+                          : "Sign in to start your provisional rating."}
+                      </Text>
+                    )}
+                  </View>
                   <Button
                     active
                     title="Score Match"
@@ -604,7 +697,7 @@ export default function App() {
                   )}
                 </>
               )}
-              {page === "Rankings" && (
+              {page === "Rankings" && me && (
                 <>
                   <Choice
                     items={["Universal", ...sports] as const}
@@ -620,13 +713,49 @@ export default function App() {
                     const val = (x: Profile) =>
                       filter === "Universal" ? x.uas : x.skills[filter]!.value;
                     return (
-                      <Text
+                      <View
                         key={p._id}
-                        style={[css.h, p._id === id && { color: c.cyan }]}
+                        style={[
+                          css.card,
+                          css.row,
+                          { borderColor: p._id === id ? c.purple : c.edge },
+                        ]}
                       >
-                        {rankings.findIndex((x) => val(x) === val(p)) + 1} @
-                        {p._id} {val(p)}
-                      </Text>
+                        <Text
+                          style={[css.h, { width: 34, textAlign: "center" }]}
+                        >
+                          {rankings.findIndex((x) => val(x) === val(p)) + 1}
+                        </Text>
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={{
+                              ...font.textBold,
+                              color: c.ink,
+                              fontSize: 15,
+                            }}
+                          >
+                            {p.name}
+                          </Text>
+                          <Text style={css.body}>@{p._id}</Text>
+                        </View>
+                        <Text
+                          style={[
+                            css.h,
+                            {
+                              fontSize: 26,
+                              color:
+                                filter === "Universal"
+                                  ? c.ink
+                                  : sportAccent(filter),
+                            },
+                          ]}
+                        >
+                          {formatRating(
+                            val(p),
+                            filter === "Universal" ? 0 : digits(filter),
+                          )}
+                        </Text>
+                      </View>
                     );
                   })}
                 </>
@@ -635,11 +764,45 @@ export default function App() {
                 <Cups open={open} run={run} user={id} />
               )}
               {(page === "Profile" ||
-                (guest && (page === "Competitions" || page === "Social"))) && (
+                (guest &&
+                  (page === "Competitions" ||
+                    page === "Social" ||
+                    page === "Rankings"))) && (
                 <>
                   {me && (
                     <>
-                      <Text style={css.h}>@{id}</Text>
+                      <View style={{ alignItems: "center", gap: 4 }}>
+                        <View
+                          style={{
+                            width: 84,
+                            height: 84,
+                            borderRadius: 42,
+                            borderWidth: 2,
+                            borderColor: c.purple,
+                            backgroundColor: colors.surfaceTertiary,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text style={[css.h, { fontSize: 40 }]}>
+                            {me.name.slice(0, 1).toUpperCase()}
+                          </Text>
+                        </View>
+                        <Text style={[css.h, { fontSize: 30 }]}>{me.name}</Text>
+                        <Text style={css.body}>@{id}</Text>
+                      </View>
+                      <View
+                        style={[
+                          css.card,
+                          { borderLeftWidth: 4, borderLeftColor: c.purple },
+                        ]}
+                      >
+                        <Text style={css.label}>Universal athlete score</Text>
+                        <Text style={css.number}>
+                          {me.uas}
+                          <Text style={css.body}> / 1000</Text>
+                        </Text>
+                      </View>
                       <Field
                         label="Display name"
                         value={name}
@@ -654,7 +817,7 @@ export default function App() {
                           })
                         }
                       />
-                      <Text style={css.h}>Achievements</Text>
+                      <Section title="Achievements" />
                       {!inbox.awards.length && (
                         <Text style={css.body}>
                           Your first verified win earns a badge. Only rated
@@ -669,7 +832,7 @@ export default function App() {
                           </Text>
                         </View>
                       ))}
-                      <Text style={css.h}>Personal records</Text>
+                      <Section title="Personal records" />
                       {sports.map((s) => {
                         const x = me.skills[s];
                         return (

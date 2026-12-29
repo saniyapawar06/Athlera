@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { Text, View } from "react-native";
+import { Text, View, Pressable } from "react-native";
 import { Button, Field, Choice, api, css, type Run } from "./core";
+import { Section } from "./dashboard";
+import { sportAccent, font, colors } from "./theme";
+import KnockoutBracket from "./KnockoutBracket";
 import { defaults, Format } from "./play";
 import { entrants, lineup, standings } from "../shared/draw";
 import type { Competition, Match } from "../shared/model";
@@ -14,6 +17,7 @@ export function Cups({
   open: (m: Match) => void;
 }) {
   const [list, put] = useState<Competition[]>([]),
+    [draw, toggleDraw] = useState(true),
     [id, select] = useState(""),
     [title, name] = useState(""),
     [rules, set] = useState(defaults("Squash")),
@@ -122,23 +126,81 @@ export function Cups({
                 .includes(filter.toLowerCase()),
           );
           return (
-            <View key={tab} style={css.card}>
-              <Text style={css.h}>{tab}</Text>
+            <View key={tab} style={{ gap: 8 }}>
+              <Section title={tab} />
               {!rows.length && (
-                <Text style={css.body}>No competitions to show yet.</Text>
+                <View
+                  style={[
+                    css.card,
+                    {
+                      borderStyle: "dashed",
+                      alignItems: "center",
+                      padding: 26,
+                    },
+                  ]}
+                >
+                  <Text style={css.body}>
+                    {i
+                      ? "No open events match this search."
+                      : "Create a competition or accept an invitation to get started."}
+                  </Text>
+                </View>
               )}
               {rows.map((x) => (
-                <Button
+                <Pressable
                   key={x._id}
-                  title={
-                    x.title +
-                    " · " +
-                    x.rules.sport +
-                    " · " +
-                    (x.city || "Private")
-                  }
-                  on={() => select(x._id)}
-                />
+                  accessibilityRole="button"
+                  accessibilityLabel={x.title}
+                  onPress={() => select(x._id)}
+                  style={({ pressed }) => [
+                    css.card,
+                    {
+                      borderLeftWidth: 4,
+                      borderLeftColor: sportAccent(x.rules.sport),
+                      gap: 6,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[css.label, { color: sportAccent(x.rules.sport) }]}
+                  >
+                    {x.rules.sport} · {x.format}
+                  </Text>
+                  <Text style={css.h}>{x.title}</Text>
+                  <Text style={css.body}>
+                    {x.city ? x.city + " · " + x.venue : "Private"} ·{" "}
+                    {x.rated ? "Rated" : "Unranked"}
+                  </Text>
+                  <View style={css.row}>
+                    {[
+                      x.owner === user
+                        ? "Organiser"
+                        : x.invited.includes(user)
+                          ? "Invited"
+                          : x.players.includes(user)
+                            ? "Player"
+                            : "Free entry",
+                      x.rules.doubles ? "Doubles" : "Singles",
+                    ].map((label) => (
+                      <Text
+                        key={label}
+                        style={[
+                          css.label,
+                          {
+                            fontSize: 10,
+                            borderWidth: 1,
+                            borderRadius: 4,
+                            borderColor: colors.borderStrong,
+                            padding: 5,
+                          },
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    ))}
+                  </View>
+                </Pressable>
               ))}
             </View>
           );
@@ -147,6 +209,45 @@ export function Cups({
     );
   const owner = c.owner === user,
     joined = c.players.includes(user);
+  const startFixture = (index: number) =>
+    run(async () =>
+      open(
+        await api("matches", {
+          competition: id,
+          fixture: index,
+          rules: c.rules,
+          origin: "Playing",
+          rated: c.rated,
+          players: lineup(c.fixtures[index].players),
+        }),
+      ),
+    );
+  const knockout = c.fixtures.flatMap((f, index) =>
+    f.stage !== "Knockout"
+      ? []
+      : [
+          {
+            id: String(index),
+            index,
+            round: f.round,
+            scheduled_at: f.at,
+            status:
+              f.players.length === 1
+                ? "bye"
+                : f.winner
+                  ? "complete"
+                  : f.match
+                    ? "live"
+                    : "pending",
+            winner_side: f.winner ? f.players.indexOf(f.winner) : null,
+            sides: f.players.map((entry, side) => ({
+              side,
+              user_ids: [entry],
+            })),
+          },
+        ],
+  );
+
   return (
     <>
       <View style={css.row}>
@@ -198,13 +299,55 @@ export function Cups({
             c.fixtures,
             c.ratings,
           ).map((x, i) => (
-            <Text key={x.name} style={css.body}>
-              {i + 1} {x.name} {x.wins}W {x.losses}L {x.points} pts
-            </Text>
+            <View
+              key={x.name}
+              style={[
+                css.row,
+                {
+                  borderTopWidth: 1,
+                  borderColor: colors.border,
+                  paddingTop: 10,
+                },
+              ]}
+            >
+              <Text style={css.h}>{i + 1}</Text>
+              <Text
+                style={{ ...font.textBold, color: colors.onSurface, flex: 1 }}
+              >
+                {x.name}
+              </Text>
+              <Text style={css.body}>
+                {x.wins}W · {x.losses}L
+              </Text>
+              <Text style={[css.h, { color: sportAccent(c.rules.sport) }]}>
+                {x.points} pts
+              </Text>
+            </View>
           ))}
         </View>
       )}
-      {owner && !!c.fixtures.length && (
+      {!!knockout.length && (
+        <>
+          <Choice
+            items={["Draw", "Fixtures"]}
+            value={draw ? "Draw" : "Fixtures"}
+            on={(v) => toggleDraw(v === "Draw")}
+          />
+          {draw && (
+            <KnockoutBracket
+              fixtures={knockout}
+              accent={sportAccent(c.rules.sport)}
+              memberName={(name) => name.split("+").join(" / ")}
+              canScore={(f) =>
+                owner || lineup(c.fixtures[f.index].players).includes(user)
+              }
+              onPressFixture={(f) => startFixture(f.index)}
+              championIds={c.champion ? [c.champion] : null}
+            />
+          )}
+        </>
+      )}
+      {owner && !!c.fixtures.length && (!draw || !knockout.length) && (
         <Field
           label="Schedule in UTC · clear for unscheduled"
           placeholder="2027-05-10T16:00:00Z"
@@ -212,62 +355,50 @@ export function Cups({
           onChangeText={when}
         />
       )}
-      {c.fixtures.map((f, index) => (
-        <View key={index} style={css.card}>
-          <Text style={css.label}>
-            {f.stage} / Round {f.round}
-          </Text>
-          <Text style={css.h}>{f.players.join("  vs  ")}</Text>
-          <Text style={css.body}>
-            {f.players.length === 1
-              ? "Bye"
-              : f.winner
-                ? "Winner · " + f.winner
-                : f.at
-                  ? new Date(f.at).toLocaleString()
-                  : "Unscheduled"}
-          </Text>
-          {!f.winner &&
-            !f.match &&
-            (owner || lineup(f.players).includes(user)) && (
-              <>
-                <Button
-                  title="Score fixture"
-                  active
-                  on={() =>
-                    run(async () =>
-                      open(
-                        await api("matches", {
-                          competition: id,
-                          fixture: index,
-                          rules: c.rules,
-                          origin: "Playing",
-                          rated: c.rated,
-                          players: lineup(f.players),
-                        }),
-                      ),
-                    )
-                  }
-                />
-                {owner && (
-                  <Button
-                    title="Apply schedule"
-                    on={() =>
-                      mutate("schedule", { index, at: date || undefined })
-                    }
-                  />
-                )}
-              </>
-            )}
-          {f.match && (
-            <Text style={css.body}>
-              {f.winner
-                ? "Complete"
-                : "In progress · authorised scorers can resume from History"}
+      {(!draw || !knockout.length) &&
+        c.fixtures.map((f, index) => (
+          <View key={index} style={css.card}>
+            <Text style={css.label}>
+              {f.stage} / Round {f.round}
             </Text>
-          )}
-        </View>
-      ))}
+            <Text style={css.h}>{f.players.join("  vs  ")}</Text>
+            <Text style={css.body}>
+              {f.players.length === 1
+                ? "Bye"
+                : f.winner
+                  ? "Winner · " + f.winner
+                  : f.at
+                    ? new Date(f.at).toLocaleString()
+                    : "Unscheduled"}
+            </Text>
+            {!f.winner &&
+              !f.match &&
+              (owner || lineup(f.players).includes(user)) && (
+                <>
+                  <Button
+                    title="Score fixture"
+                    active
+                    on={() => startFixture(index)}
+                  />
+                  {owner && (
+                    <Button
+                      title="Apply schedule"
+                      on={() =>
+                        mutate("schedule", { index, at: date || undefined })
+                      }
+                    />
+                  )}
+                </>
+              )}
+            {f.match && (
+              <Text style={css.body}>
+                {f.winner
+                  ? "Complete"
+                  : "In progress · authorised scorers can resume from History"}
+              </Text>
+            )}
+          </View>
+        ))}
     </>
   );
 }

@@ -32,14 +32,22 @@ async function smoke() {
     p.on("pageerror", (e) => console.error(e.message));
     p.setDefaultTimeout(6000);
     await p.goto(url);
-    await btn(p, "New here? Sign up");
+    await p.getByLabel("Email", { exact: true }).waitFor();
+    if (width === 375) await p.screenshot({ path: "/tmp/access.png" });
+    await p
+      .getByRole("button", { name: "Create account", exact: true })
+      .first()
+      .click();
     await fill(p, "Email", name + "@example.com");
     await fill(p, "Password", randomUUID());
     await fill(p, "Display name", name);
     await fill(p, "Handle", name);
     await btn(p, "Squash");
-    await btn(p, "Create account");
-    await p.getByText("Hi, " + name).waitFor();
+    await p
+      .getByRole("button", { name: "Create account", exact: true })
+      .last()
+      .click();
+    await p.getByText(name, { exact: true }).waitFor();
     await p.screenshot({ path: "/tmp/home" + width + ".png" });
     return p;
   }
@@ -61,7 +69,7 @@ async function smoke() {
     await b.getByText("Rating change", { exact: true }).first().waitFor();
     await b.screenshot({ path: "/tmp/result.png" });
     await a.reload();
-    await a.getByText("Hi, alice").waitFor();
+    await a.getByText("alice", { exact: true }).first().waitFor();
     await btn(a, "Score Match");
     await fill(a, "Player 2", "brian");
     await btn(a, "Open scorecard");
@@ -77,6 +85,55 @@ async function smoke() {
     await a.getByText("1 · Point alice", { exact: false }).waitFor();
     await a.getByText("2 · Point brian", { exact: false }).waitFor();
     await a.screenshot({ path: "/tmp/live.png" });
+    // Exercise the original bracket with actual competition and fixture IDs.
+    const post = async (page: Page, path: string, data: unknown) => {
+      const response = await page.request.post(url + "/api/v1/" + path, {
+        data,
+      });
+      assert.ok(response.ok(), path + " " + response.status());
+      return response.json();
+    };
+    const cup = await post(a, "competitions", {
+      title: "Club knockout",
+      format: "Knockout",
+      rules: {
+        sport: "Squash",
+        doubles: false,
+        variant: "PAR 11",
+        version: 1,
+        first: 0,
+        receiver: 1,
+        best: 3,
+      },
+      meetings: 1,
+      playoffs: 0,
+      rated: true,
+      city: "Pune",
+      venue: "Club",
+      capacity: 4,
+    });
+    const path = "competitions/" + cup._id;
+    for (const page of [a, b]) await post(page, path, { op: "join" });
+    for (const name of ["clara", "david"]) {
+      const page = await browser.newPage();
+      await post(page, "signup", {
+        _id: name,
+        name,
+        email: name + "@example.com",
+        password: randomUUID(),
+        selected: ["Squash"],
+      });
+      await post(page, path, { op: "join" });
+      await page.close();
+    }
+    await post(a, path, { op: "draw" });
+    await btn(a, "Competitions");
+    await btn(a, "Club knockout");
+    await a
+      .getByRole("button", { name: /versus/ })
+      .first()
+      .click();
+    await a.getByText("Live Score", { exact: true }).waitFor();
     await btn(a, "Profile");
     await btn(a, "Sign out");
     await btn(a, "Continue as Guest");
@@ -87,7 +144,18 @@ async function smoke() {
     await btn(a, "Open scorecard");
     await btn(a, "Point for team A");
     await btn(a, "Undo");
+    await a
+      .getByRole("button", { name: "Point for team A" })
+      .scrollIntoViewIfNeeded();
     await a.screenshot({ path: "/tmp/guest.png" });
+    for (const page of [a, b]) {
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+        true,
+      );
+    }
     console.log("Browser workflows passed");
   } catch (e) {
     for (const ctx of browser.contexts())
