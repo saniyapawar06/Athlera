@@ -1,0 +1,32 @@
+name: Athlera staging checks
+on:
+  pull_request:
+    paths: ['platform/**', '.github/workflows/athlera-stage.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: platform
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      CHROMIUM: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run web -- --max-workers 2
+      - run: node --import tsx tests/browser.ts
+      - run: npx expo export --platform android --platform ios --output-dir dist/native --max-workers 2
