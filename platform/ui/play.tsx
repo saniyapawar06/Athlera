@@ -1,3 +1,4 @@
+import { usePending } from "./pending";
 import React, { useState, useEffect } from "react";
 import { Text, View, Pressable, Share } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -351,7 +352,8 @@ export function Court({
     [target, invite] = useState(""),
     [manual, mode] = useState(false),
     [error, warn] = useState("");
-  const m = match,
+  const queue = usePending(match, user, set);
+  const m = queue.preview ?? match,
     r = m.rules,
     local = m._id === "guest",
     owner = m.owner === user,
@@ -359,7 +361,7 @@ export function Court({
     live = m.state === "Live",
     review = m.state === "Review";
   useEffect(() => {
-    if (local) return;
+    if (local || queue.preview) return;
     let active = true;
     const timer = setInterval(
       () =>
@@ -377,11 +379,19 @@ export function Court({
       active = false;
       clearInterval(timer);
     };
-  }, [m._id, m.revision]);
+  }, [m._id, m.revision, queue.preview]);
   function send(
     op: string,
     extra: { rally?: Rally; rows?: number[][]; target?: string } = {},
   ) {
+    if (!local && extra.rally && extra.rally.call !== "Undo") {
+      queue.append(extra.rally);
+      return;
+    }
+    if (queue.count) {
+      warn("Wait for pending rallies to sync first.");
+      return;
+    }
     run(async () => {
       if (!local) {
         set(
@@ -413,7 +423,7 @@ export function Court({
   }
   const call = (call: Rally["call"], team = 0) =>
     send("score", { rally: { call, team } });
-  const active = live && scorer && !m.board.paused;
+  const active = live && scorer && !m.board.paused && queue.ready;
   const fresh =
     live &&
     !m.board.rows.length &&
@@ -425,6 +435,10 @@ export function Court({
         m={m}
         point={active && !manual ? (i) => call("Point", i) : undefined}
       />
+      {queue.count > 0 && (
+        <Text style={css.body}>{queue.count} pending · waiting for sync</Text>
+      )}
+      {!!queue.message && <Text style={css.body}>{queue.message}</Text>}
       {!!error && <Text style={css.body}>{error}</Text>}
       {m.invite === user && (
         <Button

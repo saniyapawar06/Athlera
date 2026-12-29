@@ -62,6 +62,21 @@ async function smoke() {
     await b.screenshot({ path: "/tmp/result.png" });
     await a.reload();
     await a.getByText("Hi, alice").waitFor();
+    await btn(a, "Score Match");
+    await fill(a, "Player 2", "brian");
+    await btn(a, "Open scorecard");
+    await a.getByText("Live Score", { exact: true }).waitFor();
+    await a.context().setOffline(true);
+    await btn(a, "Point for team A");
+    await btn(a, "Point for team B");
+    await a.getByText("2 pending", { exact: false }).waitFor();
+    await a.context().setOffline(false);
+    await a
+      .getByText("2 pending", { exact: false })
+      .waitFor({ state: "hidden", timeout: 12000 });
+    await a.getByText("1 · Point alice", { exact: false }).waitFor();
+    await a.getByText("2 · Point brian", { exact: false }).waitFor();
+    await a.screenshot({ path: "/tmp/live.png" });
     await btn(a, "Profile");
     await btn(a, "Sign out");
     await btn(a, "Continue as Guest");

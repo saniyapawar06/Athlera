@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Text, View } from "react-native";
 import { Button, Field, Choice, api, css, type Run } from "./core";
 import { defaults, Format } from "./play";
-import { standings } from "../shared/draw";
+import { entrants, lineup, standings } from "../shared/draw";
 import type { Competition, Match } from "../shared/model";
 export function Cups({
   user,
@@ -42,7 +42,7 @@ export function Cups({
       <View style={css.card}>
         <Button title="Back to competitions" on={() => select("")} />
         <Field label="Competition name" value={title} onChangeText={name} />
-        <Format solo r={rules} set={set} />
+        <Format r={rules} set={set} />
         <Choice
           items={["League", "Tournament", "Knockout"] as const}
           value={format}
@@ -164,6 +164,9 @@ export function Cups({
       {!c.fixtures.length && !c.champion && (
         <View style={css.card}>
           <Text style={css.body}>
+            {c.rules.doubles
+              ? "Doubles · pairs assigned in registration order. "
+              : ""}
             {c.players.join(", ") || "Registration"} · Capacity {c.capacity}
           </Text>
           <Button
@@ -190,7 +193,11 @@ export function Cups({
       {!!c.fixtures.length && c.format !== "Knockout" && (
         <View style={css.card}>
           <Text style={css.label}>Standings · Win 3 / Loss 0</Text>
-          {standings(c.players, c.fixtures, c.ratings).map((x, i) => (
+          {standings(
+            entrants(c.players, c.rules.doubles),
+            c.fixtures,
+            c.ratings,
+          ).map((x, i) => (
             <Text key={x.name} style={css.body}>
               {i + 1} {x.name} {x.wins}W {x.losses}L {x.points} pts
             </Text>
@@ -220,36 +227,38 @@ export function Cups({
                   ? new Date(f.at).toLocaleString()
                   : "Unscheduled"}
           </Text>
-          {!f.winner && !f.match && (owner || f.players.includes(user)) && (
-            <>
-              <Button
-                title="Score fixture"
-                active
-                on={() =>
-                  run(async () =>
-                    open(
-                      await api("matches", {
-                        competition: id,
-                        fixture: index,
-                        rules: c.rules,
-                        origin: "Playing",
-                        rated: c.rated,
-                        players: f.players,
-                      }),
-                    ),
-                  )
-                }
-              />
-              {owner && (
+          {!f.winner &&
+            !f.match &&
+            (owner || lineup(f.players).includes(user)) && (
+              <>
                 <Button
-                  title="Apply schedule"
+                  title="Score fixture"
+                  active
                   on={() =>
-                    mutate("schedule", { index, at: date || undefined })
+                    run(async () =>
+                      open(
+                        await api("matches", {
+                          competition: id,
+                          fixture: index,
+                          rules: c.rules,
+                          origin: "Playing",
+                          rated: c.rated,
+                          players: lineup(f.players),
+                        }),
+                      ),
+                    )
                   }
                 />
-              )}
-            </>
-          )}
+                {owner && (
+                  <Button
+                    title="Apply schedule"
+                    on={() =>
+                      mutate("schedule", { index, at: date || undefined })
+                    }
+                  />
+                )}
+              </>
+            )}
           {f.match && (
             <Text style={css.body}>
               {f.winner

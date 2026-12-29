@@ -170,6 +170,58 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
     (await api("referee", "competitions"))[0].champion,
     m.players[0],
   );
+  for (const doubles of [false, true])
+    for (const sport of sports)
+      for (const manual of [true, false]) {
+        const config = {
+          ...rules,
+          sport,
+          variant: variants[sport][0],
+          doubles,
+          receiver: doubles ? 2 : 1,
+        };
+        const cup = await api("referee", "competitions", {
+          title: "Fixture",
+          rules: config,
+          format: "Knockout",
+          meetings: 1,
+          playoffs: 0,
+          rated: true,
+          city: "Pune",
+          venue: "Club",
+          capacity: doubles ? 4 : 2,
+        });
+        const path = "competitions/" + cup._id;
+        const players = people.slice(0, cup.capacity);
+        for (const user of players) await api(user, path, { op: "join" });
+        await api("referee", path, { op: "draw" });
+        m = await api("referee", "matches", {
+          ...input,
+          competition: cup._id,
+          fixture: 0,
+        });
+        assert.equal(m.players.length, cup.capacity);
+        const n =
+          sport === "Badminton"
+            ? 21
+            : ["Tennis", "Padel"].includes(sport)
+              ? 6
+              : 11;
+        if (manual) await act("referee", "manual", { rows: [[n, 0]] });
+        else
+          for (let i = 0; i < 50 && m.state === "Live"; i++)
+            await act("referee", "score", point);
+        assert.deepEqual(m.board.rows, [[n, 0]]);
+        await act("referee", "submit");
+        assert.equal(m.state, "Verified");
+        assert.equal(
+          await client
+            .db("athlera_stage")
+            .collection("ledger")
+            .countDocuments({ match: m._id }),
+          players.length,
+        );
+      }
   await api("other", "social", undefined, 403);
   await client
     .db("athlera_stage")

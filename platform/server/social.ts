@@ -34,12 +34,9 @@ export async function community(api: Router, db: Db) {
     async (_, res, next) => {
       const u = res.locals.user;
       if (!(await approved(u)))
-        return res
-          .status(403)
-          .json({
-            error:
-              "Social is limited to approved adult accounts during testing.",
-          });
+        return res.status(403).json({
+          error: "Social is limited to approved adult accounts during testing.",
+        });
       const blocks = await edges
         .find({ kind: "block", $or: [{ from: u }, { to: u }] })
         .toArray();
@@ -142,14 +139,12 @@ export async function community(api: Router, db: Db) {
       const kind = op.replace(/^un/, ""),
         key = [kind, u, target].join(":");
       if (op === "report")
-        await db
-          .collection("reports")
-          .insertOne({
-            from: u,
-            target,
-            reason: text.parse(body),
-            at: new Date(),
-          });
+        await db.collection("reports").insertOne({
+          from: u,
+          target,
+          reason: text.parse(body),
+          at: new Date(),
+        });
       else if (op.startsWith("un")) await edges.deleteOne({ _id: key });
       else {
         if (kind === "follow" && h.includes(target)) return deny();

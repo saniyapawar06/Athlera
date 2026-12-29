@@ -103,3 +103,13 @@ function knockoutAdjacent(players: string[], round: number) {
     result.push({ players: players.slice(i, i + 2), stage: "Knockout", round });
   return result;
 }
+// '+' cannot occur inside an account handle. Entries keep their order through the draw.
+export function entrants(players: string[], doubles: boolean) {
+  if (!doubles) return [...players];
+  check(players.length % 2 === 0, "Doubles needs complete pairs");
+  return players
+    .filter((_, i) => i % 2 === 0)
+    .map((_, i) => players.slice(i * 2, i * 2 + 2).join("+"));
+}
+export const lineup = (entries: string[]) =>
+  entries.flatMap((n) => n.split("+"));

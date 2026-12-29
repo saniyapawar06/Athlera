@@ -21,7 +21,14 @@ import {
   type Rally,
 } from "../shared/scoring";
 import { rating, percentile, policy, uas } from "../shared/ratings";
-import { league, knockout, standings, progress } from "../shared/draw";
+import {
+  entrants,
+  lineup,
+  league,
+  knockout,
+  standings,
+  progress,
+} from "../shared/draw";
 import type { Profile, Match, Competition } from "../shared/model";
 const hash = promisify(scrypt);
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -413,10 +420,10 @@ export async function createApi(
               fixture &&
               !fixture.match &&
               !fixture.winner &&
-              (cup.owner === owner || fixture.players.includes(owner)),
+              (cup.owner === owner || lineup(fixture.players).includes(owner)),
           );
         const r = cup?.rules ?? input.rules,
-          players = fixture?.players ?? input.players;
+          players = fixture ? lineup(fixture.players) : input.players;
         const origin = cup ? "Competition" : input.origin;
         requireThat(
           players.length === (r.doubles ? 4 : 2) &&
@@ -523,11 +530,17 @@ export async function createApi(
     const cup = await cups.findOne({ _id: m.competition }, { session });
     const f = cup?.fixtures.find((x) => x.match === m._id);
     requireThat(cup && f && !f.winner);
-    f.winner = m.players[m.board.winner];
+    f.winner = f.players[m.board.winner];
     m.impact?.changes.forEach((x, i) => (cup.ratings[m.players[i]] = x.after));
+    const entries = entrants(cup.players, cup.rules.doubles);
+    for (const entry of entries) {
+      const ids = lineup([entry]);
+      cup.ratings[entry] =
+        ids.reduce((total, id) => total + cup.ratings[id], 0) / ids.length;
+    }
     const champion = progress(
       cup.fixtures,
-      standings(cup.players, cup.fixtures, cup.ratings),
+      standings(entries, cup.fixtures, cup.ratings),
       cup.playoffs,
     );
     if (champion) cup.champion = champion;
@@ -736,11 +749,12 @@ export async function createApi(
       .parse(req.body);
     legal(() => initial(data.rules));
     requireThat(
-      !data.rules.doubles &&
+      (!data.rules.doubles ||
+        (data.capacity % 2 === 0 && data.capacity >= 4)) &&
         (!data.city || data.venue) &&
         (data.format !== "Tournament" || data.playoffs > 0) &&
-        data.capacity >= data.playoffs,
-      "Check singles format, venue and playoff size",
+        data.capacity >= data.playoffs * (data.rules.doubles ? 2 : 1),
+      "Check capacity, venue and playoff size",
       400,
     );
     const c: Competition = {
@@ -807,7 +821,10 @@ export async function createApi(
         else delete f.at;
       } else {
         requireThat(
-          owner && c.players.length >= Math.max(2, c.playoffs),
+          owner &&
+            c.players.length >=
+              Math.max(2, c.playoffs) * (c.rules.doubles ? 2 : 1) &&
+            (!c.rules.doubles || c.players.length % 2 === 0),
           "More entrants needed",
           400,
         );
@@ -820,11 +837,17 @@ export async function createApi(
             p.skills[c.rules.sport]?.value ?? seed(c.rules.sport).value,
           ]),
         );
-        c.players.sort((a, b) => c.ratings[b] - c.ratings[a]);
+        const entries = entrants(c.players, c.rules.doubles);
+        if (c.rules.doubles)
+          for (const key of entries) {
+            const [a, b] = lineup([key]);
+            c.ratings[key] = (c.ratings[a] + c.ratings[b]) / 2;
+          }
+        entries.sort((a, b) => c.ratings[b] - c.ratings[a]);
         c.fixtures =
           c.format === "Knockout"
-            ? knockout(c.players)
-            : league(c.players, c.meetings);
+            ? knockout(entries)
+            : league(entries, c.meetings);
       }
       await cups.replaceOne({ _id: c._id }, c, { session });
     });
