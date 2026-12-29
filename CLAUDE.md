@@ -1,0 +1,1 @@
+Read BUILD_STATUS.md, REQUIREMENTS.md and CONNECTORS.md before working. Run checks in platform. Preserve the original apps and their identifiers until a backed-up staging migration is reconciled, rollback tested and cutover approved. Keep authorisation and writes in the service, scoring and ratings in shared modules. Never commit secrets or sample real accounts.

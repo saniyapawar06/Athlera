@@ -1,0 +1,1 @@
+{"expo":{"name":"ATHLERA","slug":"athlera-staging","scheme":"athlera-stage","plugins":["expo-router","expo-secure-store"],"web":{"bundler":"metro","output":"single"},"userInterfaceStyle":"dark"}}
