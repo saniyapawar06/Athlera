@@ -2,3 +2,31 @@
 Base e683f9a on main has Expo Router, five sport profiles, Python scoring, MongoDB access and competition/social screens. Its squash profile disables doubles. No running legacy environment or data snapshot was supplied. Local baseline pytest unavailable. Other remote branches differ and remain untouched.
  
 New runtime isolated in platform/ pending parity, migration rehearsal and approval. No production cutover. Never connect staging to a live database.
+
+## Verification on 29 December 2026
+
+| Target | Evidence | Status |
+|---|---|---|
+| Clean working copy | Node 24.24.0, npm ci, strict tsc, 39 tests passed, zero failed | Passed locally |
+| Database | Temporary MongoDB 7.0.24 replica set on loopback. Used MONGOMS_SYSTEM_BINARY because MongoDB 8 failed to start on this host. No external database tested | Passed locally |
+| Web | Expo web export. preview.cjs served HTML and GET /api/v1/health returned ok | Passed locally |
+| Browser | Chromium 143.0.7499.0, two isolated contexts. Signup, squash submission and confirmation, session reload, two queued offline rallies, reconnect, sign-out and guest scoring with undo | Passed locally at 1280, 375 and 320 CSS pixels. See [captures](platform/evidence) |
+| Mobile | Expo export produced Android and iOS Hermes bundles. No simulator, device, signed application or store build | Bundle only |
+| GitHub Actions | Pull request workflow committed | Remote execution unverified |
+| Migration, external providers, live deployment, load, accessibility and recovery | See [connector register](CONNECTORS.md) | Outstanding |
+
+The test count includes 38 domain tests and one multi-account integration test. That integration test runs the 48 permutations of six sports, singles and doubles, live and manual entry, one-off and fixture. It uses best-of-one straight victories, the first profile for each sport and independently officiated fixtures. It also covers referee-created unranked matches, duplicate confirmation, disputes, private threads, blocking and revoking spectator links. This does not prove all federation rules, tournament variations or every failure mode.
+
+## Continue here
+
+1. Finish rule profiles and match recovery. Implement audited corrections and voids with deterministic dependent ledger replay and draw freezes. Add scorer lease expiry, offline conflict resolution, durable background sync, separate session concurrency tests and measured latency. Current spectator reads poll each second. Approval after a dispute is still unavailable.
+2. Reconcile legacy IDs, passwords, data and bracket behaviour from an approved snapshot. Test backup and rollback before any cutover. The existing Python application remains the baseline. The staging service only initialises its own collections and indexes.
+3. Add verified email, reset, OAuth, full onboarding, evidence review, camera and avatar editing, tutorial, settings, export and deletion, moderator console, abuse controls and eligibility review. Restrict to test identities until these are complete.
+4. Complete pairing choice, connected bracket presentation, fixture scheduling, paid registration and waitlists, social discovery, moderation, notifications, sponsor demo and operations. Current draws pair doubles in registration order. Social access requires a separate adultAccess approval record. Only free events are implemented.
+5. Complete device, accessibility, cross-browser, visual regression, performance and service verification. Produce approved release configurations and store materials. No public rollout or payments.
+
+## Rules and calculation notes
+
+Profiles use the supplied specification and are versioned as v1. The 15-point badminton option is explicit. No automatic date switch is enabled. Pickleball rally play uses a point on each rally. References checked on 29 December 2026 include [Badminton Australia](https://www.badminton.org.au/newsevents/bwf-15-point-scoring-system-adopted-by-badminton-australia/), [USA Pickleball section 14](https://usapickleball.org/docs/rules/USAP-Official-Rulebook.pdf?court=2026) and [WSF international doubles](https://data.englandsquash.com/files?fileName=WSF+International+Doubles+2022.pdf). Full edition snapshots and independent rule review remain open, especially individual doubles receiving order, deciding-set options, expedite, service boxes, intervals and injury states.
+
+The anomaly formula is preserved. For a seven-game match, winning 4–3 with nonpositive point dominance gives 0.55/7, below 0.08. Shorter best-of formats cannot go below 0.55/5. The anomaly branch therefore merits a seven-game table tennis test. Population reads are suitable for staging only. Full ranking materialisation and scalable pagination remain open.
