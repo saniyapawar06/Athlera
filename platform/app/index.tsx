@@ -1,3 +1,4 @@
+import type { AlertRow, Award } from "../shared/model";
 import { Social } from "../ui/social";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -144,6 +145,10 @@ export default function App() {
     [rankings, rank] = useState<Profile[]>([]),
     [filter, by] = useState<Sport | "Universal">("Universal"),
     [name, edit] = useState("");
+  const [inbox, receive] = useState<{ alerts: AlertRow[]; awards: Award[] }>({
+    alerts: [],
+    awards: [],
+  });
   const lock = useRef(false),
     scroll = useRef<ScrollView>(null);
   const token =
@@ -169,6 +174,7 @@ export default function App() {
     const user = isGuest ? undefined : await api<Profile>("me");
     const draft = await AsyncStorage.getItem("practice");
     const matches = isGuest ? [] : await api<Match[]>("matches");
+    receive(isGuest ? { alerts: [], awards: [] } : await api("inbox"));
     if (draft) matches.push(JSON.parse(draft));
     history(matches);
     profile(user);
@@ -491,6 +497,31 @@ export default function App() {
                         on={() => navigate("History")}
                         icon="clock"
                       />
+                      {inbox.alerts.some((a) => !a.read) && (
+                        <Text style={css.h}>Notifications</Text>
+                      )}
+                      {inbox.alerts
+                        .filter((a) => !a.read)
+                        .slice(0, 5)
+                        .map((a) => (
+                          <Button
+                            key={a._id}
+                            icon="bell"
+                            title={a.title}
+                            on={() =>
+                              run(async () => {
+                                await api("inbox/" + a._id, {});
+                                receive({
+                                  ...inbox,
+                                  alerts: inbox.alerts.filter(
+                                    (x) => x._id !== a._id,
+                                  ),
+                                });
+                                open(await api("matches/" + a.match));
+                              })
+                            }
+                          />
+                        ))}
                       <Text style={css.h}>Recent matches</Text>
                       {log(list.slice(0, 4))}
                     </View>
@@ -620,6 +651,21 @@ export default function App() {
                           })
                         }
                       />
+                      <Text style={css.h}>Achievements</Text>
+                      {!inbox.awards.length && (
+                        <Text style={css.body}>
+                          Your first verified win earns a badge. Only rated
+                          matches count.
+                        </Text>
+                      )}
+                      {inbox.awards.map((x) => (
+                        <View key={x.title + x.sport} style={css.line}>
+                          <Text style={css.label}>{x.title}</Text>
+                          <Text style={css.body}>
+                            {x.sport} · {new Date(x.date).toLocaleDateString()}
+                          </Text>
+                        </View>
+                      ))}
                       <Text style={css.h}>Personal records</Text>
                       {sports.map((s) => {
                         const x = me.skills[s];

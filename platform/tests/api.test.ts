@@ -97,6 +97,18 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
     await client.db("athlera_stage").collection("ledger").countDocuments(),
     2,
   );
+  assert.equal(
+    (await api("alpha", "inbox")).awards.filter(
+      (a: { title: string }) => a.title === "First verified win",
+    ).length,
+    1,
+  );
+  assert.equal(
+    (await api("bravo", "inbox")).alerts.filter(
+      (a: { title: string }) => a.title === "Squash · Verified",
+    ).length,
+    1,
+  );
   for (const doubles of [false, true]) {
     const players = people.slice(0, doubles ? 4 : 2);
     const r = { ...rules, doubles, receiver: doubles ? 2 : 1 };

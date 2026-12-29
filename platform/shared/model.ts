@@ -60,3 +60,18 @@ export type Competition = {
   champion?: string;
   ratings: Record<string, number>;
 };
+export type AlertRow = {
+  _id: string;
+  user: string;
+  match: string;
+  title: string;
+  read: boolean;
+  created: string;
+};
+export type Award = {
+  title: string;
+  user: string;
+  sport: Sport;
+  match: string;
+  date: string;
+};

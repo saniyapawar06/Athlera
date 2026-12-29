@@ -29,7 +29,13 @@ import {
   standings,
   progress,
 } from "../shared/draw";
-import type { Profile, Match, Competition } from "../shared/model";
+import type {
+  AlertRow,
+  Award,
+  Profile,
+  Match,
+  Competition,
+} from "../shared/model";
 const hash = promisify(scrypt);
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const secret = () => randomBytes(32).toString("hex");
@@ -151,9 +157,13 @@ export async function createApi(
     ),
     matches = db.collection<Match>("matches"),
     events = db.collection<Event>("actions"),
+    alerts = db.collection<AlertRow>("alerts"),
+    awards = db.collection<Award>("awards"),
     ledger = db.collection("ledger"),
     cups = db.collection<Competition>("competitions");
   await Promise.all([
+    alerts.createIndex({ user: 1, created: -1 }),
+    awards.createIndex({ user: 1, sport: 1, title: 1 }, { unique: true }),
     users.createIndex({ email: 1 }, { unique: true }),
     sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
     matches.createIndex({ players: 1, created: -1 }),
@@ -259,6 +269,24 @@ export async function createApi(
     res.locals.user = auth.user;
     res.locals.session = auth._id;
     next();
+  });
+  api.get("/inbox", async (_, res) => {
+    const user = res.locals.user;
+    res.json({
+      alerts: await alerts
+        .find({ user })
+        .sort({ created: -1 })
+        .limit(50)
+        .toArray(),
+      awards: await awards.find({ user }).toArray(),
+    });
+  });
+  api.post("/inbox/:id", async (req, res) => {
+    await alerts.updateOne(
+      { _id: req.params.id, user: res.locals.user },
+      { $set: { read: true } },
+    );
+    res.json({ ok: true });
   });
   api.post("/logout", async (_, res) => {
     await sessions.deleteOne({ _id: res.locals.session });
@@ -453,6 +481,12 @@ export async function createApi(
           "Use registered handles for rated play",
           400,
         );
+        if (rated)
+          await users.updateMany(
+            { _id: { $in: ids }, ["skills." + r.sport]: { $exists: false } },
+            { $set: { ["skills." + r.sport]: seed(r.sport) } },
+            opts,
+          );
         const m: Match = {
           _id: randomUUID(),
           owner,
@@ -509,6 +543,27 @@ export async function createApi(
           { $set: { ["skills." + sport]: skill } },
           { session },
         );
+        const milestones = [
+          [win && skill.wins === 1, "First verified win"],
+          [win && skill.run === 5, "Five wins in a row"],
+          [
+            win &&
+              m.board.rows[0][m.board.winner] <
+                m.board.rows[0][1 - m.board.winner],
+            "Comeback win",
+          ],
+          [skill.count === 5, "Established rating"],
+          [win && result.probability < 0.35, "Upset victory"],
+        ] as const;
+        for (const [earned, title] of milestones)
+          if (earned)
+            await awards.updateOne(
+              { user, sport, title },
+              {
+                $setOnInsert: { match: m._id, date: new Date().toISOString() },
+              },
+              { upsert: true, session },
+            );
         await ledger.insertOne(
           {
             match: m._id,
@@ -585,6 +640,8 @@ export async function createApi(
                 live &&
                 a.target &&
                 m.origin === "Playing" &&
+                !m.invite &&
+                m.scorer === u &&
                 m.rated &&
                 !m.players.includes(a.target) &&
                 (await users.findOne({ _id: a.target }, opts)),
@@ -677,6 +734,36 @@ export async function createApi(
           m.state = "Review";
           if (m.rated) m.impact = await impact(m, session);
         }
+        if (a.op === "revoke" || a.op === "accept")
+          await alerts.deleteMany(
+            { match: id, title: "Referee invitation" },
+            opts,
+          );
+        const notify = async (user: string, title: string) =>
+          alerts.insertOne(
+            {
+              _id: a.id + "-" + user,
+              user,
+              match: id,
+              title,
+              read: false,
+              created: new Date().toISOString(),
+            },
+            opts,
+          );
+        if (a.op === "invite" && m.invite)
+          await notify(m.invite, "Referee invitation");
+        if (m.state === "Review" && m.owner !== u && a.op === "score")
+          await notify(m.owner, "Review finished score");
+        if (m.state === "Pending" && a.op === "submit")
+          for (const n of m.players)
+            if (n !== u) await notify(n, "Confirm result");
+        if (
+          ["Verified", "Disputed"].includes(m.state) &&
+          ["confirm", "submit", "dispute"].includes(a.op)
+        )
+          for (const n of m.players)
+            await notify(n, m.rules.sport + " · " + m.state);
         await matches.replaceOne({ _id: id }, m, opts);
         await events.insertOne(
           {
