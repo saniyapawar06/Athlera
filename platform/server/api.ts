@@ -1,3 +1,4 @@
+import { community } from "./social";
 import express, { type ErrorRequestHandler } from "express";
 import {
   randomBytes,
@@ -829,6 +830,7 @@ export async function createApi(
     });
     res.json({ ok: true });
   });
+  await community(api, db);
   api.use((_, res) => res.sendStatus(404));
   const errors: ErrorRequestHandler = (e, _, res, _next) => {
     if (e instanceof Problem) res.status(e.status).json({ error: e.message });

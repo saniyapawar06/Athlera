@@ -24,18 +24,15 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
   const port = addr.port;
   const tokens: Record<string, string> = {};
   async function api(u: string, path: string, data?: unknown, status = 200) {
-    const res = await fetch(
-      "http://127.0.0.1:" + port + "/api/v1/" + path,
-      {
-        method: data ? "POST" : "GET",
-        headers: {
-          Authorization: "Bearer " + tokens[u],
-          "x-athlera-native": "1",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(data),
+    const res = await fetch("http://127.0.0.1:" + port + "/api/v1/" + path, {
+      method: data ? "POST" : "GET",
+      headers: {
+        Authorization: "Bearer " + tokens[u],
+        "x-athlera-native": "1",
+        "Content-Type": "application/json",
       },
-    );
+      body: JSON.stringify(data),
+    });
     const json = await res.json();
     assert.equal(res.status, status, JSON.stringify(json).slice(0, 160));
     return json;
@@ -173,4 +170,28 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
     (await api("referee", "competitions"))[0].champion,
     m.players[0],
   );
+  await api("other", "social", undefined, 403);
+  await client
+    .db("athlera_stage")
+    .collection<{ _id: string; approved: boolean }>("adultAccess")
+    .insertMany(people.slice(0, 3).map((_id) => ({ _id, approved: true })));
+  await api("alpha", "social", {
+    op: "post",
+    body: "Singles tomorrow",
+    sport: "Tennis",
+    city: "Pune",
+    expires: Date.now() + 60000,
+  });
+  const post = (await api("bravo", "social")).posts[0]._id;
+  await api("bravo", "social", { op: "ask", id: post });
+  const id = (await api("alpha", "social")).requests[0]._id;
+  const thread = "social/thread/" + id;
+  await api("bravo", thread, { body: "test" }, 403);
+  await api("alpha", "social", { op: "accept", id });
+  await api("bravo", thread, { body: "hello" });
+  assert.equal((await api("alpha", thread))[0].body, "hello");
+  await api("charlie", thread, undefined, 403);
+  await api("alpha", "social", { op: "block", target: "bravo" });
+  await api("bravo", thread, undefined, 403);
+  assert.equal((await api("bravo", "social")).posts.length, 0);
 });

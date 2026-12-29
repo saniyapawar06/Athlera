@@ -1,3 +1,4 @@
+import { Social } from "../ui/social";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Text,
@@ -123,11 +124,11 @@ const tabs = [
   "Home",
   "Competitions",
   "Score Match",
-  "History",
+  "Social",
   "Profile",
 ] as const;
-const icons = ["home", "award", "plus-circle", "clock", "user"] as const;
-type Page = (typeof tabs)[number] | "Match" | "Rankings" | "Sport";
+const icons = ["home", "award", "plus-circle", "users", "user"] as const;
+type Page = (typeof tabs)[number] | "History" | "Match" | "Rankings" | "Sport";
 export default function App() {
   const { width } = useWindowDimensions(),
     wide = width >= 880;
@@ -485,6 +486,11 @@ export default function App() {
                           on={() => navigate("Competitions")}
                         />
                       )}
+                      <Button
+                        title="History"
+                        on={() => navigate("History")}
+                        icon="clock"
+                      />
                       <Text style={css.h}>Recent matches</Text>
                       {log(list.slice(0, 4))}
                     </View>
@@ -540,6 +546,7 @@ export default function App() {
                   run={run}
                 />
               )}
+              {page === "Social" && me && <Social user={id} run={run} />}
               {page === "History" && (
                 <>
                   <Button title="Refresh" on={() => run(() => enter(guest))} />
@@ -593,7 +600,8 @@ export default function App() {
               {page === "Competitions" && me && (
                 <Cups open={open} run={run} user={id} />
               )}
-              {(page === "Profile" || (guest && page === "Competitions")) && (
+              {(page === "Profile" ||
+                (guest && (page === "Competitions" || page === "Social"))) && (
                 <>
                   {me && (
                     <>
