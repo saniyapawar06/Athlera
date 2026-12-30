@@ -2,7 +2,7 @@ import { colors, font, sportAccent } from "./theme";
 import { usePending } from "./pending";
 import React, { useState, useEffect } from "react";
 import { Text, View, Pressable, useWindowDimensions } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { savePractice } from "./guest";
 import { randomUUID } from "expo-crypto";
 import {
   sports,
@@ -108,7 +108,9 @@ export function Setup({
   const players = names
     .slice(0, r.doubles ? 4 : 2)
     .map((x, i) =>
-      i === 0 && !ref && user ? user : x.trim().replace(/^@/, ""),
+      i === 0 && !ref && user
+        ? user
+        : x.trim().replace(/^@/, "") || (!user ? "Player " + (i + 1) : ""),
     );
   const size = players.length / 2;
   function change(i: number, v: string) {
@@ -134,7 +136,7 @@ export function Setup({
       else {
         const m: Local = {
           ...input,
-          _id: "guest",
+          _id: "guest:" + Date.now(),
           owner: "",
           scorer: "",
           revision: 0,
@@ -144,7 +146,7 @@ export function Setup({
           confirmed: [],
           created: new Date().toISOString(),
         };
-        await AsyncStorage.setItem("practice", JSON.stringify(m));
+        await savePractice(m);
         open(m);
       }
     });
@@ -194,6 +196,7 @@ export function Setup({
             <>
               <Field
                 label={"Player " + (i + 1)}
+                placeholder={user ? undefined : "Player " + (i + 1)}
                 value={names[i]}
                 onChangeText={(v) => change(i, v)}
               />
@@ -471,7 +474,7 @@ export function Court({
   const queue = usePending(match, user, set);
   const m = queue.preview ?? match,
     r = m.rules,
-    local = m._id === "guest",
+    local = m._id.startsWith("guest"),
     owner = m.owner === user,
     scorer = m.scorer === user,
     live = m.state === "Live",
@@ -533,7 +536,7 @@ export function Court({
         };
       n.state =
         op === "submit" ? "Unranked" : n.board.winner >= 0 ? "Review" : "Live";
-      await AsyncStorage.setItem("practice", JSON.stringify(n));
+      await savePractice(n);
       set(n);
     });
   }

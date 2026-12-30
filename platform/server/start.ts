@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
 import { MongoClient } from "mongodb";
 import { createApi } from "./api";
 async function main() {
+  if (existsSync(".env")) process.loadEnvFile(".env");
   const uri = process.env.MONGO_URI;
   if (!uri) throw Error("Set MONGO_URI to a dedicated staging replica set");
   const client = await MongoClient.connect(uri);

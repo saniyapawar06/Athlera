@@ -10,6 +10,7 @@ export type Skill = {
   best: number;
 };
 export type Profile = {
+  claims?: { sport: Sport; provider: string; rating: number; status: string }[];
   _id: string;
   name: string;
   skills: Partial<Record<Sport, Skill>>;

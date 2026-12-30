@@ -3,6 +3,10 @@ Base e683f9a on main has Expo Router, five sport profiles, Python scoring, Mongo
  
 New runtime isolated in platform/ pending parity, migration rehearsal and approval. No production cutover. Never connect staging to a live database.
 
+## Access update on 30 December 2026
+
+Strict TypeScript checks and 41 tests passed locally. Chromium covered signup, both rating paths, screenshot attachment, sign-out, email login, guest history, public events and rankings. A separate preview restart preserved a test account. Provider tests exercised configuration, state, cookies, cancellation and replay rejection. Live provider logins, physical devices and screenshot review remain unverified.
+
 ## Verification on 29 December 2026
 
 | Target | Evidence | Status |
@@ -21,7 +25,7 @@ The clean test count includes 38 domain tests and one multi-account integration 
 
 1. Finish rule profiles and match recovery. Implement audited corrections and voids with deterministic dependent ledger replay and draw freezes. Add scorer lease expiry, offline conflict resolution, durable background sync, separate session concurrency tests and measured latency. Current spectator reads poll each second. Approval after a dispute is still unavailable.
 2. Reconcile legacy IDs, passwords, data and bracket behaviour from an approved snapshot. Test backup and rollback before any cutover. The existing Python application remains the baseline. The staging service only initialises its own collections and indexes.
-3. Add verified email, reset, OAuth, full onboarding, evidence review, camera and avatar editing, tutorial, settings, export and deletion, moderator console, abuse controls and eligibility review. Restrict to test identities until these are complete.
+3. Add verified email, reset, live OAuth credentials, evidence review, camera and avatar editing, tutorial, settings, export and deletion, moderator console, abuse controls and eligibility review. Restrict to test identities until these are complete.
 4. Complete pairing choice, connected bracket presentation, fixture scheduling, paid registration and waitlists, social discovery, moderation, notifications, sponsor demo and operations. Current draws pair doubles in registration order. Social access requires a separate adultAccess approval record. Only free events are implemented.
 5. Complete device, accessibility, cross-browser, visual regression, performance and service verification. Produce approved release configurations and store materials. No public rollout or payments.
 

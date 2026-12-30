@@ -38,16 +38,39 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
     return json;
   }
   const people = ["alpha", "bravo", "charlie", "delta", "referee", "other"];
-  for (const name of people)
+  assert.deepEqual(await api("", "public/rankings"), []);
+  await api(
+    "",
+    "onboarding",
+    { method: "level", sport: "Squash", level: "Intermediate" },
+    401,
+  );
+  await api(
+    "",
+    "oauth/exchange",
+    { ticket: "a".repeat(64), verifier: randomUUID() },
+    401,
+  );
+  for (const name of people) {
     tokens[name] = (
       await api(name, "signup", {
         name,
         _id: name,
         email: name + "@example.com",
         password: randomUUID(),
-        selected: ["Squash"],
       })
     ).token;
+    assert.deepEqual((await api(name, "me")).skills, {});
+    const initial = { method: "level", sport: "Squash", level: "Intermediate" };
+    await api(name, "onboarding", initial);
+    await api(name, "onboarding", initial, 409);
+  }
+  await api(
+    "",
+    "login",
+    { email: "alpha@example.com", password: randomUUID() },
+    401,
+  );
   const rules = {
     sport: "Squash",
     best: 1,
@@ -151,6 +174,15 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
         await act("alpha", "submit");
         for (const user of players.slice(1)) await act(user, "confirm");
         assert.equal(m.state, "Verified");
+        if (!doubles && sport === "Squash") {
+          const publicBoard = await api("", "public/rankings?sport=Squash");
+          assert.equal(publicBoard.length, manual ? 0 : 2);
+          if (!manual)
+            assert.deepEqual(Object.keys(publicBoard[0]).sort(), [
+              "handle",
+              "value",
+            ]);
+        }
       }
     }
   }

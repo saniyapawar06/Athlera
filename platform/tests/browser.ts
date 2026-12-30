@@ -27,6 +27,7 @@ async function smoke() {
       .locator("input")
       .and(p.getByLabel(label, { exact: true }))
       .fill(v);
+  const password = randomUUID();
   async function signup(name: string, width: number) {
     const p = await browser.newPage({ viewport: { width, height: 850 } });
     p.on("pageerror", (e) => console.error(e.message));
@@ -35,18 +36,31 @@ async function smoke() {
     await p.getByLabel("Email", { exact: true }).waitFor();
     if (width === 375) await p.screenshot({ path: "/tmp/access.png" });
     await p
-      .getByRole("button", { name: "Create account", exact: true })
+      .getByRole("button", { name: "Sign up", exact: true })
       .first()
       .click();
     await fill(p, "Email", name + "@example.com");
-    await fill(p, "Password", randomUUID());
+    await fill(p, "Password", password);
     await fill(p, "Display name", name);
     await fill(p, "Handle", name);
-    await btn(p, "Squash");
+    assert.equal(await p.getByText("Squash").count(), 0);
     await p
       .getByRole("button", { name: "Create account", exact: true })
       .last()
       .click();
+    await btn(p, "Squash");
+    await p.getByText(/after 3 verified/).waitFor();
+    if (width === 375) {
+      await p.screenshot({ path: "/tmp/onboarding.png" });
+      await btn(p, "I have a rating");
+      await btn(p, "SquashLevels");
+      await fill(p, "Current rating", "2300");
+      const picker = p.waitForEvent("filechooser");
+      await btn(p, "Attach screenshot");
+      await (await picker).setFiles("/tmp/access.png");
+      await p.getByText("Replace screenshot").waitFor();
+      await btn(p, "Submit rating for review");
+    } else await btn(p, "Start provisional rating");
     await p.getByText(name, { exact: true }).waitFor();
     await p.screenshot({ path: "/tmp/home" + width + ".png" });
     return p;
@@ -121,7 +135,6 @@ async function smoke() {
         name,
         email: name + "@example.com",
         password: randomUUID(),
-        selected: ["Squash"],
       });
       await post(page, path, { op: "join" });
       await page.close();
@@ -137,6 +150,19 @@ async function smoke() {
     await btn(a, "Profile");
     await btn(a, "Sign out");
     await btn(a, "Continue as Guest");
+    await btn(a, "Competitions");
+    await a.getByText("Club knockout").waitFor();
+    await btn(a, "Rankings");
+    await a.getByText("Log in to unlock").waitFor();
+    await btn(a, "Social");
+    await btn(a, "Log in to unlock");
+    await fill(a, "Email", "ALICE@example.com");
+    await fill(a, "Password", password);
+    await btn(a, "Sign in");
+    await a.getByText("alice", { exact: true }).first().waitFor();
+    await btn(a, "Profile");
+    await btn(a, "Sign out");
+    await btn(a, "Continue as Guest");
     await a.setViewportSize({ width: 320, height: 720 });
     await btn(a, "Score Match");
     await fill(a, "Player 1", "Ava");
@@ -148,6 +174,14 @@ async function smoke() {
       .getByRole("button", { name: "Point for team A" })
       .scrollIntoViewIfNeeded();
     await a.screenshot({ path: "/tmp/guest.png" });
+    await btn(a, "Back");
+    await a.getByText("Ava / Ben").first().waitFor();
+    await btn(a, "Home");
+    await btn(a, "Score Match");
+    await btn(a, "Open scorecard");
+    await btn(a, "Back");
+    await a.getByText("Player 1 / Player 2").first().waitFor();
+    await a.getByText("Ava / Ben").first().waitFor();
     for (const page of [a, b]) {
       assert.equal(
         await page.evaluate(

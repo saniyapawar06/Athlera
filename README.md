@@ -10,15 +10,22 @@ npm ci
 node preview.cjs
 ```
 
-Open [the local preview](http://127.0.0.1:3100). Use test identities only. Stopping the preview discards server records. Guest practice stays in the browser. For a persistent staging replica, set MONGO_URI in the server environment and use npm run web followed by npm start. The API uses the athlera_stage database. Never point this build at production.
+Open [the local preview](http://127.0.0.1:3100). Use test identities only. The preview keeps accounts and matches under `~/.athlera/preview-v1` and uses local ports 3100 and 37117. Older temporary accounts may need to be recreated once. Guest practice stays in the browser. For a persistent staging replica, set MONGO_URI in the server environment and use npm run web followed by npm start. The API uses the athlera_stage database. Never point this build at production.
+
+## Get started
+
+- **Continue as Guest** lets you score a match with default or custom names, revisit practice history on this device and browse public events and rankings. Choose **Log in to unlock** for account features.
+- **Sign up** takes an email address, password of 10–128 characters and unique handle of 3–24 letters, digits or underscores. Display name is optional. Choose **Create account**, then select your sport. Returning users choose **Log in** and then **Sign in**.
+- Choose a playing level for a provisional rating, or submit a provider, rating and screenshot for review. Evidence is private, expires after 30 days and stays pending until reviewed. There is no reviewer console yet. Unverified claims use a provisional starting score. Three verified rated matches establish the sport rating. Add further sports from Profile.
+- [Connect Google or Apple](CONNECTORS.md#provider-sign-in) to enable the social sign-in buttons.
 
 ## Try a match
 
 1. Create two test accounts in separate browser profiles. Choose Squash on both. Keep the handles handy.
 2. Choose **Score**, select best of one and enter the other handle in Player 2. Open the scorecard. Tap a side for a rally or choose **Enter Final Score** and enter 11-8.
-3. Review and submit. The opponent opens **History** using the clock icon on the Sports dashboard and confirms or disputes the match. Refresh Sports for alerts and open Profile for records. Ratings stay provisional until five verified results per sport.
+3. Review and submit. The opponent opens **History** using the clock icon on the Sports dashboard and confirms or disputes the match. Refresh Sports for alerts and open Profile for records. Ratings stay provisional until three verified rated results per sport.
 4. For live viewing, create a spectator link and open it in another window. Disable the link to end access. A referee can accept an invitation via History. An independent referee-created one-off stays unranked.
-5. To try a league, create a private competition and invite handles. Each player joins from Compete. Close registration to draw. Doubles pairs follow join order. A public city and venue make a free competition visible in Events to signed-in users.
+5. To try a league, create a private competition and invite handles. Each player joins from Compete. Close registration to draw. Doubles pairs follow join order. A public city and venue make a free competition visible to guests and signed-in users.
 
 Social is closed by default. The integration suite exercises the approved adult flow with synthetic accounts. No public signup can grant that permission.
 

@@ -10,7 +10,9 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { GuestExplore, practices } from "../ui/guest";
+import { Onboarding, Providers } from "../ui/identity";
+import { calibrationMatches } from "../shared/onboarding";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet } from "react-native";
@@ -43,8 +45,7 @@ function Access({
     [email, mail] = useState(""),
     [password, pass] = useState(""),
     [name, set] = useState(""),
-    [handle, tag] = useState(""),
-    [selected, pick] = useState<Sport[]>([]);
+    [handle, tag] = useState("");
   return (
     <View
       style={{ gap: 24, width: "100%", maxWidth: 450, alignSelf: "center" }}
@@ -52,9 +53,9 @@ function Access({
       <Logo large />
       <View style={{ gap: 16 }}>
         <Choice
-          items={["Create account", "Sign in"]}
-          value={signup ? "Create account" : "Sign in"}
-          on={(v) => toggle(v === "Create account")}
+          items={["Sign up", "Log in"]}
+          value={signup ? "Sign up" : "Log in"}
+          on={(v) => toggle(v === "Sign up")}
         />
         <Field
           label="Email"
@@ -78,23 +79,6 @@ function Access({
               value={handle}
               onChangeText={tag}
             />
-            <Text style={css.body}>Choose your sports</Text>
-            <View style={css.row}>
-              {sports.map((s) => (
-                <Button
-                  key={s}
-                  title={s}
-                  active={selected.includes(s)}
-                  on={() =>
-                    pick(
-                      selected.includes(s)
-                        ? selected.filter((x) => x !== s)
-                        : [...selected, s],
-                    )
-                  }
-                />
-              ))}
-            </View>
           </>
         )}
         <Button
@@ -106,8 +90,7 @@ function Access({
                 email: email.trim(),
                 password,
                 name,
-                _id: handle,
-                selected,
+                _id: handle.trim().replace(/^@/, ""),
               });
               await enter(false);
             })
@@ -119,14 +102,15 @@ function Access({
         <Text style={css.label}>OR</Text>
         <View style={{ height: 1, flex: 1, backgroundColor: c.edge }} />
       </View>
+      <Providers run={run} complete={() => enter(false)} />
       <Button
         title="Continue as Guest"
         icon="arrow-right"
         on={() => run(() => enter(true))}
       />
       <Text style={css.body}>
-        Guests can score practice matches on this device. Sign in for verified
-        ratings, competitions and messaging.
+        Guests can score matches, revisit practice history and browse public
+        events and rankings.
       </Text>
     </View>
   );
@@ -145,6 +129,8 @@ export default function App() {
   const { width } = useWindowDimensions(),
     wide = width >= 880;
   const [ready, show] = useState(false),
+    [setting, setSetting] = useState(false),
+    [setupSport, setSetupSport] = useState<Sport>(),
     [guest, visit] = useState(false),
     [me, profile] = useState<Profile>(),
     [list, history] = useState<Local[]>([]),
@@ -183,11 +169,14 @@ export default function App() {
   };
   async function enter(isGuest: boolean) {
     const user = isGuest ? undefined : await api<Profile>("me");
-    const draft = await AsyncStorage.getItem("practice");
+    const drafts = await practices();
     const matches = isGuest ? [] : await api<Match[]>("matches");
     receive(isGuest ? { alerts: [], awards: [] } : await api("inbox"));
-    if (draft) matches.push(JSON.parse(draft));
-    history(matches);
+    history([...matches, ...drafts]);
+    setSetting(!!user && !Object.keys(user.skills).length);
+    setSetupSport(undefined);
+    if (user && !user.skills[sport])
+      choose(sports.find((s) => user.skills[s]) ?? "Squash");
     profile(user);
     edit(user?.name ?? "");
     visit(isGuest);
@@ -220,7 +209,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [page]);
+  }, [page, setting, me?._id]);
   const id = me?._id ?? "";
   function navigate(next: Page) {
     warn("");
@@ -413,9 +402,9 @@ export default function App() {
     <SafeAreaView
       style={[css.fill, { flexDirection: wide ? "row" : "column" }]}
     >
-      {wide && signed && nav}
+      {wide && signed && !setting && nav}
       <View style={css.fill}>
-        {signed && (
+        {signed && !setting && (
           <>
             <LinearGradient
               colors={["#0A1A4D", "#0A0E27", "#070A1C"]}
@@ -466,6 +455,34 @@ export default function App() {
             </>
           ) : !signed ? (
             <Access enter={enter} run={run} />
+          ) : setting && me ? (
+            <>
+              <Onboarding
+                me={me}
+                run={run}
+                initial={setupSport}
+                complete={async (s) => {
+                  await enter(false);
+                  choose(s);
+                  go("Home");
+                }}
+              />
+              {Object.keys(me.skills).length ? (
+                <Button title="Cancel" on={() => setSetting(false)} />
+              ) : (
+                <Button
+                  title="Sign out"
+                  on={() =>
+                    run(async () => {
+                      await api("logout", {});
+                      profile(undefined);
+                      setSetting(false);
+                      go("Home");
+                    })
+                  }
+                />
+              )}
+            </>
           ) : (
             <>
               <View style={[css.row, { flexWrap: "nowrap" }]}>
@@ -552,6 +569,14 @@ export default function App() {
                           active
                           on={() => navigate("Score Match")}
                         />
+                        <Button
+                          title="Practice history"
+                          on={() => navigate("History")}
+                        />
+                        <Button
+                          title="Browse events"
+                          on={() => navigate("Competitions")}
+                        />
                       </View>
                     )}
                     {inbox.alerts.some((a) => !a.read) && (
@@ -624,6 +649,15 @@ export default function App() {
                     ]}
                   >
                     <Text style={css.label}>Current rating</Text>
+                    {me && !skill && (
+                      <Button
+                        title="Set starting rating"
+                        on={() => {
+                          setSetupSport(sport);
+                          setSetting(true);
+                        }}
+                      />
+                    )}
                     {skill ? (
                       <>
                         <Text style={css.number}>
@@ -660,7 +694,7 @@ export default function App() {
                 <Court
                   key={m._id}
                   match={m}
-                  user={m._id === "guest" ? "" : id}
+                  user={m._id.startsWith("guest") ? "" : id}
                   set={(next) =>
                     set((old) =>
                       old &&
@@ -706,7 +740,8 @@ export default function App() {
                   />
                   {!rankings.length && (
                     <Text style={css.body}>
-                      Rankings appear after five verified matches in a sport.
+                      Rankings appear after {calibrationMatches} verified rated
+                      matches in a sport.
                     </Text>
                   )}
                   {rankings.map((p, i) => {
@@ -763,11 +798,22 @@ export default function App() {
               {page === "Competitions" && me && (
                 <Cups open={open} run={run} user={id} />
               )}
-              {(page === "Profile" ||
-                (guest &&
-                  (page === "Competitions" ||
-                    page === "Social" ||
-                    page === "Rankings"))) && (
+              {guest &&
+                ["Profile", "Social", "Competitions", "Rankings"].includes(
+                  page,
+                ) && (
+                  <GuestExplore
+                    key={page}
+                    page={page}
+                    login={() => {
+                      visit(false);
+                      history([]);
+                      set(undefined);
+                      go("Home");
+                    }}
+                  />
+                )}
+              {page === "Profile" && me && (
                 <>
                   {me && (
                     <>
@@ -832,6 +878,20 @@ export default function App() {
                           </Text>
                         </View>
                       ))}
+                      {sports.some((s) => !me.skills[s]) && (
+                        <Button
+                          title="Add sport"
+                          on={() => {
+                            setSetupSport(undefined);
+                            setSetting(true);
+                          }}
+                        />
+                      )}
+                      {me.claims?.map((x) => (
+                        <Text key={x.sport} style={css.body}>
+                          {x.sport} · {x.provider} {x.rating} · {x.status}
+                        </Text>
+                      ))}
                       <Section title="Personal records" />
                       {sports.map((s) => {
                         const x = me.skills[s];
@@ -840,7 +900,9 @@ export default function App() {
                             <Text key={s} style={css.body}>
                               {s} · Peak {x.peak} · {x.wins} wins · Best run{" "}
                               {x.best} · {Math.round(me.percentiles[s]! * 100)}%{" "}
-                              {x.count < 5 ? "provisional" : ""}
+                              {x.count < calibrationMatches
+                                ? "provisional"
+                                : ""}
                             </Text>
                           )
                         );
@@ -848,7 +910,7 @@ export default function App() {
                     </>
                   )}
                   <Button
-                    title={me ? "Sign out" : "Sign in or create account"}
+                    title="Sign out"
                     on={() =>
                       run(async () => {
                         if (me) await api("logout", {});
@@ -866,7 +928,7 @@ export default function App() {
           )}
         </ScrollView>
       </View>
-      {!wide && signed && nav}
+      {!wide && signed && !setting && nav}
     </SafeAreaView>
   );
 }

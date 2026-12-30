@@ -1,3 +1,6 @@
+import { calibrationMatches, levels } from "../shared/onboarding";
+import { startingSport, cleanScreenshot } from "./evidence";
+import { installOAuth } from "./oauth";
 import { community } from "./social";
 import express, { type ErrorRequestHandler } from "express";
 import {
@@ -45,7 +48,7 @@ const handle = z
   .toLowerCase()
   .regex(/^[a-z0-9_]{3,24}$/);
 const credentials = z.object({
-  email: z.email().max(254).toLowerCase(),
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
   password: z.string().min(10).max(128),
 });
 const rules = z.strictObject({
@@ -133,6 +136,7 @@ type Account = {
   key: string;
   name: string;
   skills: Profile["skills"];
+  identity?: string;
 };
 type Event = {
   _id: string;
@@ -152,6 +156,7 @@ export async function createApi(
     app = express(),
     api = express.Router();
   const users = db.collection<Account>("accounts"),
+    evidence = db.collection("ratingEvidence"),
     sessions = db.collection<{ _id: string; user: string; expires: Date }>(
       "sessions",
     ),
@@ -164,6 +169,9 @@ export async function createApi(
   await Promise.all([
     alerts.createIndex({ user: 1, created: -1 }),
     awards.createIndex({ user: 1, sport: 1, title: 1 }, { unique: true }),
+    users.createIndex({ identity: 1 }, { unique: true, sparse: true }),
+    evidence.createIndex({ user: 1, sport: 1 }, { unique: true }),
+    evidence.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
     users.createIndex({ email: 1 }, { unique: true }),
     sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
     matches.createIndex({ players: 1, created: -1 }),
@@ -182,8 +190,24 @@ export async function createApi(
       { upsert: true },
     );
   app.disable("x-powered-by");
+  async function issue(user: string) {
+    const token = secret(),
+      expires = new Date(Date.now() + 86400000 * 14);
+    await sessions.insertOne({ _id: digest(token), user, expires });
+    return { token, expires };
+  }
+  function setSession(res: express.Response, token: string, expires: Date) {
+    res.cookie("athlera", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      expires,
+      path: "/api/v1",
+    });
+  }
+  await installOAuth(app, db, issue, setSession);
   app.use("/api/v1", api);
-  api.use(express.json({ limit: "24kb" }), (req, res, next) => {
+  api.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (
       req.method !== "GET" &&
@@ -192,6 +216,10 @@ export async function createApi(
     )
       return res.sendStatus(403);
     next();
+  });
+  api.use((req, res, next) => {
+    if (req.path === "/onboarding") return next();
+    express.json({ limit: "24kb" })(req, res, next);
   });
   api.get("/health", async (_, res) => {
     await db.command({ ping: 1 });
@@ -207,53 +235,123 @@ export async function createApi(
     ["/signup", "/login"],
     rateLimit({ limit: 40, windowMs: 900000 }),
     async (req, res) => {
-      const { email, password } = credentials.parse(req.body);
+      const parsed = credentials.safeParse(req.body);
+      requireThat(
+        parsed.success,
+        "Enter a valid email and a password of 10 to 128 characters.",
+        400,
+      );
+      const { email, password } = parsed.data;
       let account = await users.findOne({ email });
       const salt = account?.salt ?? secret(),
         key = (await hash(password, salt, 64)) as Buffer;
       if (req.path === "/signup") {
-        const { _id, name, selected } = z
-          .object({
-            _id: handle,
-            name: z.string().trim().min(1).max(48),
-            selected: z.array(z.enum(sports)).min(1).max(6),
-          })
-          .parse(req.body);
-        requireThat(!account, "Account unavailable", 409);
+        const parsedHandle = handle.safeParse(
+          typeof req.body._id === "string"
+            ? req.body._id.trim().replace(/^@/, "")
+            : null,
+        );
+        requireThat(
+          parsedHandle.success,
+          "Choose a handle with 3–24 letters, numbers or underscores.",
+          400,
+        );
+        const _id = parsedHandle.data;
+        const name =
+          z
+            .string()
+            .trim()
+            .max(48)
+            .parse(req.body.name ?? "") || _id;
+        requireThat(
+          !account,
+          "This email is already registered. Sign in instead.",
+          409,
+        );
+        requireThat(
+          !(await users.findOne({ _id })),
+          "This handle is taken. Try another.",
+          409,
+        );
         account = {
           _id,
           name,
           email,
           salt,
           key: key.toString("hex"),
-          skills: Object.fromEntries(selected.map((s) => [s, seed(s, true)])),
+          skills: {},
         };
         await users.insertOne(account);
       } else
         requireThat(
-          account && timingSafeEqual(Buffer.from(account.key, "hex"), key),
+          account &&
+            !account.identity &&
+            timingSafeEqual(Buffer.from(account.key, "hex"), key),
           "Check your email and password",
           401,
         );
-      const token = secret(),
-        expires = new Date(Date.now() + 86400000 * 14);
-      await sessions.insertOne({
-        _id: digest(token),
-        user: account._id,
-        expires,
-      });
+      const { token, expires } = await issue(account._id);
       if (req.get("x-athlera-native") === "1") res.json({ token });
-      else
-        res
-          .cookie("athlera", token, {
-            httpOnly: true,
-            sameSite: "strict",
-            secure: process.env.NODE_ENV === "production",
-            expires,
-            path: "/api/v1",
-          })
-          .json({ ok: true });
+      else {
+        setSession(res, token, expires);
+        res.json({ ok: true });
+      }
     },
+  );
+  api.get("/public/events", async (_, res) => {
+    const rows = await cups
+      .find(
+        { city: { $type: "string", $ne: "" } },
+        {
+          projection: {
+            _id: 0,
+            title: 1,
+            city: 1,
+            venue: 1,
+            format: 1,
+            "rules.sport": 1,
+          },
+        },
+      )
+      .limit(50)
+      .toArray();
+    res.json(rows);
+  });
+  async function rankings(req: express.Request, res: express.Response) {
+    const sport = z.enum(sports).optional().parse(req.query.sport);
+    const list = await profiles(
+      await users
+        .find(
+          sport
+            ? { ["skills." + sport + ".count"]: { $gte: calibrationMatches } }
+            : {
+                $or: sports.map((s) => ({
+                  ["skills." + s + ".count"]: { $gte: calibrationMatches },
+                })),
+              },
+          { projection: { name: 1, skills: 1 } },
+        )
+        .toArray(),
+    );
+    const value = (a: Profile) => (sport ? a.skills[sport]!.value : a.uas);
+    const start = z.coerce
+      .number()
+      .int()
+      .nonnegative()
+      .parse(req.query.start ?? 0);
+    const sorted = list
+      .sort((a, b) => value(b) - value(a) || a._id.localeCompare(b._id))
+      .slice(start, start + 50);
+    res.json(
+      req.path === "/rankings"
+        ? sorted
+        : sorted.map((a) => ({ handle: a._id, value: value(a) })),
+    );
+  }
+  api.get(
+    "/public/rankings",
+    rateLimit({ limit: 90, windowMs: 60000 }),
+    rankings,
   );
   api.use(async (req, res, next) => {
     const token =
@@ -326,7 +424,7 @@ export async function createApi(
   async function population(s: Sport, session?: ClientSession) {
     const rows = await users
       .find(
-        { ["skills." + s + ".count"]: { $gte: 5 } },
+        { ["skills." + s + ".count"]: { $gte: calibrationMatches } },
         { session, projection: { skills: 1 } },
       )
       .toArray();
@@ -338,7 +436,7 @@ export async function createApi(
       const percentiles = Object.fromEntries(
         sports.map((s, i) => [
           s,
-          (skills[s]?.count ?? 0) >= 5
+          (skills[s]?.count ?? 0) >= calibrationMatches
             ? percentile(skills[s]!.value, pools[i])
             : 0.5,
         ]),
@@ -346,14 +444,78 @@ export async function createApi(
       return { _id, name, skills, percentiles, uas: uas(percentiles) };
     });
   }
-  api.get("/me", async (_, res) =>
-    res.json(
-      (
-        await profiles([
-          (await users.findOne({ _id: res.locals.user })) as Account,
-        ])
-      )[0],
-    ),
+  api.get("/me", async (_, res) => {
+    const user = res.locals.user;
+    const account = await users.findOne({ _id: user });
+    requireThat(account, "Sign in to continue", 401);
+    const [profile] = await profiles([account]);
+    const claims = await evidence
+      .find(
+        { user },
+        { projection: { _id: 0, sport: 1, provider: 1, rating: 1, status: 1 } },
+      )
+      .toArray();
+    res.json({ ...profile, claims });
+  });
+  api.post(
+    "/onboarding",
+    rateLimit({ limit: 30, windowMs: 60000 }),
+    express.json({ limit: "8mb" }),
+    async (req, res) => {
+      const user: string = res.locals.user;
+      const input = startingSport.parse(req.body);
+      const sport = input.sport;
+      const skill = seed(sport, true);
+      let image: Buffer | undefined;
+      if (input.method === "external") {
+        try {
+          image = await cleanScreenshot(input.screenshot);
+        } catch {
+          throw new Problem(
+            "Choose a valid PNG, JPEG or WebP screenshot under 5 MB.",
+          );
+        }
+      } else {
+        const values = (await population(sport)).sort((a, b) => a - b);
+        const idx = levels.indexOf(input.level);
+        if (values.length >= 10)
+          skill.value =
+            values[
+              Math.floor(
+                [0.1, 0.28, 0.5, 0.72, 0.88, 0.96][idx] * (values.length - 1),
+              )
+            ];
+        else if (idx === 0) skill.value = policy[sport][1];
+        skill.peak = skill.value;
+      }
+      await transact(async (session) => {
+        const result = await users.updateOne(
+          { _id: user, ["skills." + sport]: { $exists: false } },
+          { $set: { ["skills." + sport]: skill } },
+          { session },
+        );
+        requireThat(
+          result.modifiedCount,
+          "This sport already has a rating. Refresh your profile.",
+          409,
+        );
+        if (input.method === "external")
+          await evidence.insertOne(
+            {
+              user,
+              sport,
+              provider: input.provider,
+              rating: input.rating,
+              image,
+              status: "Pending",
+              created: new Date(),
+              expires: new Date(Date.now() + 30 * 86400000),
+            },
+            { session },
+          );
+      });
+      res.json({ ok: true });
+    },
   );
   api.post("/me", async (req, res) => {
     const name = z.string().trim().min(1).max(48).parse(req.body.name);
@@ -375,34 +537,7 @@ export async function createApi(
         .toArray(),
     );
   });
-  api.get("/rankings", async (req, res) => {
-    const sport = z.enum(sports).optional().parse(req.query.sport);
-    const list = await profiles(
-      await users
-        .find(
-          sport
-            ? { ["skills." + sport + ".count"]: { $gte: 5 } }
-            : {
-                $or: sports.map((s) => ({
-                  ["skills." + s + ".count"]: { $gte: 5 },
-                })),
-              },
-          { projection: { name: 1, skills: 1 } },
-        )
-        .toArray(),
-    );
-    const value = (a: Profile) => (sport ? a.skills[sport]!.value : a.uas);
-    const start = z.coerce
-      .number()
-      .int()
-      .nonnegative()
-      .parse(req.query.start ?? 0);
-    res.json(
-      list
-        .sort((a, b) => value(b) - value(a) || a._id.localeCompare(b._id))
-        .slice(start, start + 50),
-    );
-  });
+  api.get("/rankings", rankings);
   const transact = <T>(fn: (session: ClientSession) => Promise<T>) =>
     client.withSession((session) =>
       session.withTransaction(() => fn(session), { timeoutMS: 10000 }),
@@ -583,7 +718,7 @@ export async function createApi(
                 m.board.rows[0][1 - m.board.winner],
             "Comeback win",
           ],
-          [skill.count === 5, "Established rating"],
+          [skill.count === calibrationMatches, "Established rating"],
           [win && result.probability < 0.35, "Upset victory"],
         ] as const;
         for (const [earned, title] of milestones)
@@ -974,7 +1109,10 @@ export async function createApi(
   await community(api, db);
   api.use((_, res) => res.sendStatus(404));
   const errors: ErrorRequestHandler = (e, _, res, _next) => {
-    if (e instanceof Problem) res.status(e.status).json({ error: e.message });
+    if (e.type === "entity.too.large")
+      res.status(413).json({ error: "Upload a screenshot under 5 MB." });
+    else if (e instanceof Problem)
+      res.status(e.status).json({ error: e.message });
     else if (e instanceof z.ZodError || e instanceof SyntaxError)
       res.status(400).json({ error: "Check your entries and try again." });
     else if (e instanceof MongoServerError && e.code === 11000)

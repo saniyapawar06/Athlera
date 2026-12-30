@@ -75,7 +75,7 @@ export function usePending(
   }
   useEffect(() => {
     mounted.current = true;
-    if (server._id === "guest" || server.scorer !== user) {
+    if (server._id.startsWith("guest") || server.scorer !== user) {
       enable(true);
       return;
     }

@@ -22,12 +22,25 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
     const token = await SecureStore.getItemAsync("session");
     if (token) headers.Authorization = "Bearer " + token;
   }
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    path === "onboarding" ? 30000 : 10000,
+  );
+  const offline = () => {
+    throw Error(
+      "Cannot reach Athlera. Check the server connection or continue as a guest.",
+    );
+  };
   const res = await fetch(base + "/api/v1/" + path, {
+    signal: controller.signal,
     method: data ? "POST" : "GET",
     headers,
     body: JSON.stringify(data),
-  });
-  const body = await res.json().catch(() => ({ error: "Service unavailable" }));
+  })
+    .catch(offline)
+    .finally(() => clearTimeout(timeout));
+  const body = await res.json().catch(offline);
   if (!res.ok) throw Error(body.error || "Please try again");
   if (!web && body.token) await SecureStore.setItemAsync("session", body.token);
   if (!web && path === "logout") await SecureStore.deleteItemAsync("session");

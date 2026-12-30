@@ -1,3 +1,4 @@
+import { calibrationMatches } from "../shared/onboarding";
 import React from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,7 +32,9 @@ export function AthleteScore({
   awards: Award[];
 }) {
   const skills = Object.values(me.skills);
-  const established = sports.filter((s) => (me.skills[s]?.count ?? 0) >= 5);
+  const established = sports.filter(
+    (s) => (me.skills[s]?.count ?? 0) >= calibrationMatches,
+  );
   const count = skills.reduce((n, x) => n + x.count, 0);
   const top = established.length
     ? Math.round(
@@ -45,7 +48,7 @@ export function AthleteScore({
       side(m.rules, m.players.indexOf(me._id)) === m.board.winner ? "W" : "L",
     );
   const next = sports
-    .filter((s) => me.skills[s] && me.skills[s]!.count < 5)
+    .filter((s) => me.skills[s] && me.skills[s]!.count < calibrationMatches)
     .sort((a, b) => me.skills[b]!.count - me.skills[a]!.count)[0];
   const stats = [
     {
@@ -142,7 +145,7 @@ export function AthleteScore({
               </Text>
             </View>
             <Text style={styles.milestoneSport}>
-              {me.skills[next]!.count} / 5 VERIFIED
+              {me.skills[next]!.count} / {calibrationMatches} VERIFIED
             </Text>
           </View>
           <View
@@ -154,7 +157,8 @@ export function AthleteScore({
           >
             <View
               style={{
-                width: (20 * me.skills[next]!.count + "%") as `${number}%`,
+                width: ((100 * me.skills[next]!.count) / calibrationMatches +
+                  "%") as `${number}%`,
                 height: 5,
                 borderRadius: 5,
                 backgroundColor: sportAccent(next),
@@ -192,7 +196,7 @@ export function SportCard({
           {sport.toUpperCase()}
         </Text>
         <View style={styles.sportCardBadgeRow}>
-          {skill && skill.count < 5 ? (
+          {skill && skill.count < calibrationMatches ? (
             <View style={styles.provisionalBadge}>
               <Text style={styles.provisionalBadgeText}>PROVISIONAL</Text>
             </View>
@@ -223,8 +227,8 @@ export function SportCard({
               {formatRating(skill.value, digits(sport))}
             </Text>
             <Text style={styles.sportCardPctl}>
-              {skill.count < 5
-                ? skill.count + " / 5"
+              {skill.count < calibrationMatches
+                ? skill.count + " / " + calibrationMatches
                 : Math.round(me!.percentiles[sport]! * 100) + "% PCTL"}
             </Text>
           </>
