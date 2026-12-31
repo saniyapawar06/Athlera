@@ -1,7 +1,27 @@
 # ATHLERA staging
 Base e683f9a on main has Expo Router, five sport profiles, Python scoring, MongoDB access and competition/social screens. Its squash profile disables doubles. No running legacy environment or data snapshot was supplied. Local baseline pytest unavailable. Other remote branches differ and remain untouched.
- 
+
 New runtime isolated in platform/ pending parity, migration rehearsal and approval. No production cutover. Never connect staging to a live database.
+
+## User journeys on 31 December 2026
+
+Strict TypeScript checks, 41 automated tests, the browser smoke suite and eight additional browser journeys passed locally. Expo exported web, Android and iOS bundles. The final sign-in accessibility labels were retested on web.
+
+Tests use the exported web app in Chromium 143 with synthetic accounts and temporary MongoDB 7.0.24 replica sets. Browser widths range from 320 to 1280 CSS pixels. The tests run against Express on loopback. See [browser smoke tests](platform/tests/browser.ts), [extended journeys](platform/tests/journeys.ts) and [local instructions](README.md#developer-checks).
+
+| Area | Checks |
+|---|---|
+| Access | Empty form, duplicate email, incorrect password, Enter key login, logout, expired session and guest recovery |
+| Onboarding | Reload before choosing a sport, provisional level, screenshot attachment, adding a second sport and saving a profile edit |
+| Guest scoring | Singles and doubles in all six sports, malformed results, correction, tie-break entry, local history after reload and offline scoring |
+| Rated play | Player search, pending results, disputes, three verified results, ranking and achievement. The original smoke test also checks two offline rallies and reconnect |
+| Organising | Private league invitation, withdrawal, re-entry, fixture scoring, confirmation and standings. Knockout bracket navigation uses seeded fixtures |
+| Officials and spectators | Referee invitation, acceptance and manual result, player confirmation, read-only viewing and revocation |
+| Community | Restricted account experience and two approved test accounts posting, following, liking, commenting, matching, messaging and blocking |
+
+The test changes cover a phone layout that obscured player search, profile edits lost to a refresh, stale history after a dispute, guest corrections, misleading registration controls and missing manual referee notifications. Private invitations remain valid until the draw so withdrawing players can rejoin.
+
+The local checks cannot establish live OAuth consent, screenshot review, email delivery, paid entries, production migration, real-device behaviour, accessibility across assistive technologies or performance under load. Community test approval is confined to the disposable test database.
 
 ## Access update on 30 December 2026
 

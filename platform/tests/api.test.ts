@@ -112,11 +112,19 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
   await api("referee", "matches/" + m._id, cmd("score", point), 403);
   await act("alpha", "score", { rally: { call: "Undo", team: 0 } });
   assert.equal(m.board.points[0], 0);
+  assert.equal(m.canUndo, false);
   await act("alpha", "share");
+  assert.equal(m.canUndo, false);
   const link = "watch/" + m.watch;
   assert.equal((await api("", link)).state, "Live");
   await act("alpha", "unshare");
   await api("", link, undefined, 404);
+  await act("alpha", "manual", { rows: [[11, 7]] });
+  assert.equal(m.canUndo, true);
+  await act("alpha", "score", { rally: { call: "Undo", team: 0 } });
+  assert.equal(m.state, "Live");
+  assert.deepEqual(m.board.rows, []);
+  assert.equal(m.canUndo, false);
   await act("alpha", "manual", { rows: [[11, 9]] });
   await act("alpha", "submit");
   assert.equal((await api("alpha", "me")).skills.Squash.count, 0);
@@ -209,6 +217,11 @@ test("A03 A10 A11 A14 A19–21 authenticated Mongo replica workflows", async (t)
   await api("bravo", path, { op: "join" });
   await api("other", path, { op: "join" }, 403);
   await api("referee", path, { op: "draw" });
+  const spectator = (await api("other", "competitions"))[0];
+  assert.equal(spectator.registrationClosed, true);
+  assert.equal(spectator.enrolled, 2);
+  assert.deepEqual(spectator.players, []);
+  assert.deepEqual(spectator.fixtures, []);
   await api("alpha", path, { op: "schedule", index: 0 }, 403);
   m = await api("referee", "matches", {
     ...input,

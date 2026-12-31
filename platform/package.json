@@ -8,7 +8,8 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "tsc --noEmit",
     "web": "expo export --platform web",
-    "mobile": "expo start"
+    "mobile": "expo start",
+    "test:browser": "node --import tsx tests/browser.ts && node --import tsx tests/journeys.ts"
   },
   "dependencies": {
     "@expo/metro-runtime": "6.1.2",

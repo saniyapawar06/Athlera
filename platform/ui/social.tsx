@@ -16,7 +16,20 @@ export function Social({ user, run }: { user: string; run: Run }) {
     [comment, reply] = useState(""),
     [filter, find] = useState(""),
     [reason, report] = useState("");
-  const reload = async () => put(await api("social"));
+  const [restricted, restrict] = useState(false);
+  const reload = async () => {
+    try {
+      put(await api("social"));
+      restrict(false);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("approved adult")) {
+        put(undefined);
+        restrict(true);
+        return;
+      }
+      throw error;
+    }
+  };
   useEffect(() => {
     run(reload);
   }, []);
@@ -51,6 +64,18 @@ export function Social({ user, run }: { user: string; run: Run }) {
       await reload();
     });
   }
+  if (restricted)
+    return (
+      <View style={css.card}>
+        <Text style={css.h}>Community access</Text>
+        <Text style={css.body}>
+          During testing, only approved adult accounts can post games or message
+          players. You can still score matches, enter competitions and view
+          rankings.
+        </Text>
+        <Button title="Check access again" on={() => run(reload)} />
+      </View>
+    );
   if (!data) return <Button title="Reload community" on={() => run(reload)} />;
   if (thread)
     return (

@@ -144,7 +144,7 @@ export function GuestExplore({
         </Text>
         <Text style={css.body}>
           {page === "Social"
-            ? "Sign in to request access to the adult community and private messages."
+            ? "Community posts and private messages are available to approved adult accounts during testing."
             : "Sign in to compete, verify results and track your rating. Your practice history stays on this device."}
         </Text>
         <Button active title="Log in to unlock" on={login} />

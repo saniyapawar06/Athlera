@@ -919,7 +919,11 @@ export async function createApi(
           );
         if (a.op === "invite" && m.invite)
           await notify(m.invite, "Referee invitation");
-        if (m.state === "Review" && m.owner !== u && a.op === "score")
+        if (
+          m.state === "Review" &&
+          m.owner !== u &&
+          (a.op === "score" || a.op === "manual")
+        )
           await notify(m.owner, "Review finished score");
         if (m.state === "Pending" && a.op === "submit")
           for (const n of m.players)
@@ -930,6 +934,7 @@ export async function createApi(
         )
           for (const n of m.players)
             await notify(n, m.rules.sport + " · " + m.state);
+        m.canUndo = previous > 0;
         await matches.replaceOne({ _id: id }, m, opts);
         await events.insertOne(
           {
@@ -974,6 +979,7 @@ export async function createApi(
                     ratings: {},
                     players: [],
                     enrolled: c.players.length,
+                    registrationClosed: !!c.fixtures.length || !!c.champion,
                   }
                 : {}),
             },
@@ -1043,7 +1049,8 @@ export async function createApi(
             c.players.length < c.capacity,
         );
         c.players.push(u);
-        c.invited = c.invited.filter((n) => n !== u);
+        // Retain private invitations so withdrawing players can rejoin before the draw.
+        if (c.city) c.invited = c.invited.filter((n) => n !== u);
       } else if (op === "leave") {
         requireThat(c.players.includes(u));
         c.players = c.players.filter((n) => n !== u);

@@ -18,6 +18,7 @@ export type Profile = {
   percentiles: Partial<Record<Sport, number>>;
 };
 export type Match = {
+  canUndo?: boolean;
   _id: string;
   owner: string;
   scorer: string;
@@ -44,6 +45,8 @@ export type Match = {
   impact?: ReturnType<typeof rating>;
 };
 export type Competition = {
+  enrolled?: number;
+  registrationClosed?: boolean;
   _id: string;
   title: string;
   owner: string;

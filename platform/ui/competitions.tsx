@@ -106,6 +106,7 @@ export function Cups({
     return (
       <>
         <Button title="Create competition" active on={() => select("create")} />
+        <Button title="Refresh" on={() => run(reload)} />
         <Field
           label="Find a competition or free event"
           value={filter}
@@ -176,7 +177,7 @@ export function Cups({
                     {[
                       x.owner === user
                         ? "Organiser"
-                        : x.invited.includes(user)
+                        : x.invited.includes(user) && !x.players.includes(user)
                           ? "Invited"
                           : x.players.includes(user)
                             ? "Player"
@@ -262,18 +263,29 @@ export function Cups({
         {c.city ? c.venue + ", " + c.city : "Private"} · @{c.owner}
       </Text>
       {!!c.champion && <Text style={css.title}>Champion · {c.champion}</Text>}
-      {!c.fixtures.length && !c.champion && (
+      {c.registrationClosed && (
+        <Text style={css.body}>
+          Registration has closed. {c.enrolled} players entered.
+        </Text>
+      )}
+      {!c.registrationClosed && !c.fixtures.length && !c.champion && (
         <View style={css.card}>
           <Text style={css.body}>
             {c.rules.doubles
               ? "Doubles · pairs assigned in registration order. "
               : ""}
-            {c.players.join(", ") || "Registration"} · Capacity {c.capacity}
+            {c.players.join(", ") ||
+              (c.enrolled ? c.enrolled + " registered" : "Registration")}{" "}
+            · Capacity {c.capacity}
           </Text>
-          <Button
-            title={joined ? "Withdraw" : "Join"}
-            on={() => mutate(joined ? "leave" : "join")}
-          />
+          {!joined && (c.enrolled ?? c.players.length) >= c.capacity ? (
+            <Text style={css.body}>All places are taken.</Text>
+          ) : (
+            <Button
+              title={joined ? "Withdraw" : "Join"}
+              on={() => mutate(joined ? "leave" : "join")}
+            />
+          )}
           {owner && (
             <>
               <Field
@@ -281,7 +293,19 @@ export function Cups({
                 value={target}
                 onChangeText={invite}
               />
-              <Button title="Invite" on={() => mutate("invite", { target })} />
+              {c.invited
+                .filter((n) => !c.players.includes(n))
+                .map((n) => (
+                  <Text key={n} style={css.body}>
+                    Invited @{n}
+                  </Text>
+                ))}
+              <Button
+                title="Invite"
+                on={() =>
+                  mutate("invite", { target: target.trim().replace(/^@/, "") })
+                }
+              />
               <Button
                 title="Close registration and draw"
                 active

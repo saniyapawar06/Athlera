@@ -46,6 +46,16 @@ function Access({
     [password, pass] = useState(""),
     [name, set] = useState(""),
     [handle, tag] = useState("");
+  const submit = () =>
+    run(async () => {
+      await api(signup ? "signup" : "login", {
+        email: email.trim(),
+        password,
+        name,
+        _id: handle.trim().replace(/^@/, ""),
+      });
+      await enter(false);
+    });
   return (
     <View
       style={{ gap: 24, width: "100%", maxWidth: 450, alignSelf: "center" }}
@@ -68,6 +78,7 @@ function Access({
           placeholder="At least 10 characters"
           value={password}
           onChangeText={pass}
+          onSubmitEditing={signup ? undefined : submit}
           secureTextEntry
         />
         {signup && (
@@ -77,6 +88,7 @@ function Access({
               label="Handle"
               placeholder="3–24 letters, digits or underscores"
               value={handle}
+              onSubmitEditing={submit}
               onChangeText={tag}
             />
           </>
@@ -84,17 +96,7 @@ function Access({
         <Button
           active
           title={signup ? "Create account" : "Sign in"}
-          on={() =>
-            run(async () => {
-              await api(signup ? "signup" : "login", {
-                email: email.trim(),
-                password,
-                name,
-                _id: handle.trim().replace(/^@/, ""),
-              });
-              await enter(false);
-            })
-          }
+          on={submit}
         />
       </View>
       <View style={css.row}>
@@ -139,6 +141,7 @@ export default function App() {
     [m, set] = useState<Local>(),
     [error, warn] = useState(""),
     [busy, spin] = useState(false),
+    [refreshing, refresh] = useState(false),
     [rankings, rank] = useState<Profile[]>([]),
     [filter, by] = useState<Sport | "Universal">("Universal"),
     [name, edit] = useState("");
@@ -152,6 +155,21 @@ export default function App() {
     web && typeof window !== "undefined"
       ? new URLSearchParams(window.location.search).get("watch")
       : null;
+  const navigation = useRef(0);
+  function clearSession() {
+    navigation.current++;
+    refresh(false);
+    profile(undefined);
+    history([]);
+    visit(false);
+    setSetting(false);
+    set(undefined);
+    rank([]);
+    receive({ alerts: [], awards: [] });
+    edit("");
+    choose("Squash");
+    go("Home");
+  }
   const run: Run = async (fn) => {
     if (lock.current) return;
     lock.current = true;
@@ -161,17 +179,21 @@ export default function App() {
       await fn();
     } catch (e) {
       warn((e as Error).message);
-      if ((e as Error).message === "Sign in to continue") profile(undefined);
+      if ((e as Error).message === "Sign in to continue") clearSession();
     } finally {
       lock.current = false;
       spin(false);
     }
   };
-  async function enter(isGuest: boolean) {
+  async function enter(isGuest: boolean, request?: number) {
     const user = isGuest ? undefined : await api<Profile>("me");
-    const drafts = await practices();
-    const matches = isGuest ? [] : await api<Match[]>("matches");
-    receive(isGuest ? { alerts: [], awards: [] } : await api("inbox"));
+    const [drafts, matches, updates] = await Promise.all([
+      practices(),
+      isGuest ? [] : api<Match[]>("matches"),
+      isGuest ? { alerts: [], awards: [] } : api<typeof inbox>("inbox"),
+    ]);
+    if (request !== undefined && request !== navigation.current) return;
+    receive(updates);
     history([...matches, ...drafts]);
     setSetting(!!user && !Object.keys(user.skills).length);
     setSetupSport(undefined);
@@ -199,24 +221,59 @@ export default function App() {
       const id = setInterval(refresh, 1000);
       return () => clearInterval(id);
     }
-    Promise.all([
-      new Promise((resolve) => setTimeout(resolve, 700)),
-      enter(false).catch((e) => {
+    enter(false)
+      .catch((e) => {
         if (e.message !== "Sign in to continue")
           warn("Offline · guest practice is available");
-      }),
-    ]).then(() => show(true));
+      })
+      .then(() => show(true));
   }, []);
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [page, setting, me?._id]);
   const id = me?._id ?? "";
+  // Refresh records after a match without replacing an in-progress name edit.
+  useEffect(() => {
+    if (page !== "Profile" || !id || setting) return;
+    let current = true;
+    Promise.all([api<Profile>("me"), api<typeof inbox>("inbox")])
+      .then(([fresh, updates]) => {
+        if (current && fresh._id === id) {
+          profile((old) => (old ? { ...fresh, name: old.name } : old));
+          receive(updates);
+        }
+      })
+      .catch((e: Error) => {
+        if (current) {
+          if (e.message === "Sign in to continue") clearSession();
+          warn(e.message);
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [page, id, setting]);
   function navigate(next: Page) {
     warn("");
     go(next);
-    if (["Home", "History", "Profile"].includes(next)) run(() => enter(guest));
+    if (next === "Profile") edit(me?.name ?? "");
+    const request = ++navigation.current;
+    const reload = next === "Home" || next === "History";
+    refresh(reload);
+    if (reload)
+      enter(guest, request)
+        .catch((e: Error) => {
+          if (navigation.current !== request) return;
+          if (e.message === "Sign in to continue") clearSession();
+          warn(e.message);
+        })
+        .finally(() => {
+          if (navigation.current === request) refresh(false);
+        });
   }
   function open(next: Local) {
+    navigation.current++;
+    refresh(false);
     set(next);
     go("Match");
   }
@@ -228,6 +285,8 @@ export default function App() {
             (s === "Universal" ? "" : "?sport=" + encodeURIComponent(s)),
         ),
       );
+      navigation.current++;
+      refresh(false);
       by(s);
       go("Rankings");
     });
@@ -429,7 +488,7 @@ export default function App() {
             </Text>
           </Pressable>
         )}
-        {busy && (
+        {(busy || refreshing) && (
           <ActivityIndicator
             color={c.cyan}
             style={{ position: "absolute", right: 8, top: 8, zIndex: 4 }}
@@ -475,9 +534,7 @@ export default function App() {
                   on={() =>
                     run(async () => {
                       await api("logout", {});
-                      profile(undefined);
-                      setSetting(false);
-                      go("Home");
+                      clearSession();
                     })
                   }
                 />
@@ -708,7 +765,10 @@ export default function App() {
                 />
               )}
               {page === "Social" && me && <Social user={id} run={run} />}
-              {page === "History" && (
+              {page === "History" && refreshing && (
+                <Text style={css.body}>Updating match history…</Text>
+              )}
+              {page === "History" && !refreshing && (
                 <>
                   <Button title="Refresh" on={() => run(() => enter(guest))} />
                   <Text style={css.h}>Played & invited</Text>
@@ -852,12 +912,15 @@ export default function App() {
                       <Field
                         label="Display name"
                         value={name}
+                        maxLength={48}
                         onChangeText={edit}
                       />
                       <Button
                         title="Save profile"
                         on={() =>
                           run(async () => {
+                            if (!name.trim())
+                              throw Error("Enter your display name.");
                             await api("me", { name });
                             await enter(false);
                           })
@@ -914,11 +977,7 @@ export default function App() {
                     on={() =>
                       run(async () => {
                         if (me) await api("logout", {});
-                        profile(undefined);
-                        visit(false);
-                        history([]);
-                        set(undefined);
-                        go("Home");
+                        clearSession();
                       })
                     }
                   />

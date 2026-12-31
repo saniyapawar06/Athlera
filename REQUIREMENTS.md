@@ -108,7 +108,7 @@ Open unless evidence is recorded in BUILD_STATUS.md. Partial coverage never impl
 | II.90 | DO NOT DO THESE THINGS | BUILD_STATUS.md | Release checklist | A18, A23 |
 | II.91 | BUILD ORDER | BUILD_STATUS.md | Release checklist | A18, A23 |
 | II.92 | FINAL PRODUCT PRINCIPLE | BUILD_STATUS.md | Release checklist | A18, A23 |
-| A01 | Session and guest | app/index.tsx · ui/core.tsx | Session and web UI | browser.ts |
+| A01 | Session and guest | app/index.tsx · ui/core.tsx | Session and web UI | browser.ts · journeys.ts |
 | A02 | Sport seeding | shared/ratings.ts · server/api.ts | /me, /rankings · account and ledger | Open |
 | A03 | 48 match paths | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | api.test.ts |
 | A04 | Squash | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | domain.test.ts |
@@ -118,16 +118,16 @@ Open unless evidence is recorded in BUILD_STATUS.md. Partial coverage never impl
 | A08 | Table tennis | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | domain.test.ts |
 | A09 | Pickleball | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | domain.test.ts |
 | A10 | Concurrent and offline scoring | server/api.ts · ui/pending.ts | /matches · actions and revisions | api.test.ts |
-| A11 | Verification and disputes | server/api.ts · ui/pending.ts | /matches · actions and revisions | api.test.ts |
+| A11 | Verification and disputes | server/api.ts · ui/pending.ts | /matches · actions and revisions | api.test.ts · journeys.ts |
 | A12 | Ratings and UAS | shared/ratings.ts · server/api.ts | /me, /rankings · account and ledger | domain.test.ts |
 | A13 | Draws | shared/draw.ts · ui/competitions.tsx | /competitions · owner and membership | domain.test.ts |
 | A14 | Fixture permissions | shared/draw.ts · ui/competitions.tsx | /competitions · owner and membership | api.test.ts |
-| A15 | Registration and payments | shared/draw.ts · ui/competitions.tsx | /competitions · owner and membership | Open |
-| A16 | Community | server/social.ts · ui/social.tsx | /social · approved adults and blocks | api.test.ts |
+| A15 | Registration and payments | shared/draw.ts · ui/competitions.tsx | /competitions · owner and membership | journeys.ts (free registration only) |
+| A16 | Community | server/social.ts · ui/social.tsx | /social · approved adults and blocks | api.test.ts · journeys.ts |
 | A17 | Campaigns | Open | Not exercised | Open |
 | A18 | Privacy and recovery | BUILD_STATUS.md | Release checklist | Open |
-| A19 | Unranked referees | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | api.test.ts |
-| A20 | Delegation | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | api.test.ts |
+| A19 | Unranked referees | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | api.test.ts · journeys.ts |
+| A20 | Delegation | ui/play.tsx · shared/scoring.ts | /matches · owner, scorer, participant | api.test.ts · journeys.ts |
 | A21 | Independent officials | shared/draw.ts · ui/competitions.tsx | /competitions · owner and membership | api.test.ts |
-| A22 | Onboarding and achievements | app/index.tsx · ui/core.tsx | Session and web UI | Open |
+| A22 | Onboarding and achievements | app/index.tsx · ui/core.tsx | Session and web UI | Partial coverage · journeys.ts |
 | A23 | Clean build and deployment | BUILD_STATUS.md | Release checklist | browser.ts |

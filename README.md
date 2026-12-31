@@ -31,7 +31,7 @@ Social is closed by default. The integration suite exercises the approved adult 
 
 ## Developer checks
 
-Run npm run check and npm test from platform. The tests start their own temporary MongoDB 7.0.24 replica. Set MONGOMS_SYSTEM_BINARY for a compatible preinstalled mongod. Run npm run web then node --import tsx tests/browser.ts with CHROMIUM pointing to a Chromium executable. The smoke test creates a separate replica and synthetic accounts. The screenshots below use test data.
+Run npm run check and npm test from platform. The tests start their own temporary MongoDB 7.0.24 replica. Set MONGOMS_SYSTEM_BINARY for a compatible preinstalled mongod. Set CHROMIUM to a Chromium executable. Run `npm run web` followed by `npm run test:browser` for both browser suites. Each uses a separate temporary replica and synthetic accounts. To rerun one journey, set JOURNEY_FILTER to a matching phrase and run `node --import tsx tests/journeys.ts` after the export. The screenshots below use test data.
 
 For Expo development use npm run mobile with EXPO_PUBLIC_BACKEND_URL set to a trusted API origin reachable from the device. The native client stores the session in SecureStore. The web client uses same-origin HTTP-only cookies. Set NODE_ENV=production only behind HTTPS. No production deployment has been validated.
 

@@ -99,6 +99,9 @@ export function Providers({
       {(["google", "apple"] as const).map((id) => (
         <Pressable
           key={id}
+          accessibilityLabel={
+            id === "google" ? "Continue with Google" : "Continue with Apple"
+          }
           accessibilityRole="button"
           onPress={() => start(id)}
           style={css.btn}

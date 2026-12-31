@@ -84,6 +84,7 @@ export function Format({
 }
 export type Local = Match & {
   events?: Rally[];
+
   log?: { request: { op: string; rally?: Rally }; revision: number }[];
 };
 export function Setup({
@@ -186,7 +187,7 @@ export function Setup({
         </Text>
       )}
       {players.map((name, i) => (
-        <View key={i} style={{ gap: 8, flex: 1 }}>
+        <View key={i} style={{ gap: 8 }}>
           {r.doubles && i % 2 === 0 && (
             <Text style={css.label}>Team {i ? "B" : "A"}</Text>
           )}
@@ -310,7 +311,8 @@ export function Display({
           {r.sport.toUpperCase()}
         </Text>
         <Text style={css.label}>
-          {m.state} · {m.rated ? "Rated" : "Unranked"}
+          {m.state === "Unranked" ? "Completed" : m.state} ·{" "}
+          {m.rated ? "Rated" : "Unranked"}
         </Text>
       </View>
       <Text style={css.body}>
@@ -524,18 +526,30 @@ export function Court({
         return;
       }
       const n = { ...m, revision: m.revision + 1 };
-      if (extra.rally) {
+      if (extra.rally?.call === "Undo" && review && !m.events?.length) {
+        n.board = initial(r);
+        mode(true);
+        write(scoreline(m).replace(/   /g, ", "));
+      } else if (extra.rally) {
         n.events = [...(m.events ?? []), extra.rally];
         n.board = replay(r, n.events);
       }
-      if (extra.rows)
+      if (extra.rows) {
+        n.events = [];
         n.board = {
           ...initial(r),
           rows: extra.rows,
           winner: validate(r, extra.rows),
         };
+      }
       n.state =
         op === "submit" ? "Unranked" : n.board.winner >= 0 ? "Review" : "Live";
+      n.canUndo =
+        n.state === "Review" ||
+        !!n.events?.reduce(
+          (depth, e) => depth + (e.call === "Undo" ? -1 : 1),
+          0,
+        );
       await savePractice(n);
       set(n);
     });
@@ -545,9 +559,20 @@ export function Court({
   const active = live && scorer && !m.board.paused && queue.ready;
   const fresh =
     live &&
+    !m.board.paused &&
+    (local || m.canUndo !== true) &&
+    !queue.count &&
     !m.board.rows.length &&
     !m.board.points.some(Boolean) &&
     !m.board.games.some(Boolean);
+  const winningScore = sets(r)
+    ? "6-4"
+    : r.sport === "Badminton" || r.sport === "Pickleball"
+      ? Number(r.variant.split(" ").pop()) + "-8"
+      : "11-8";
+  const example = Array(Math.ceil(r.best / 2))
+    .fill(winningScore)
+    .join(", ");
   return (
     <>
       <Display
@@ -575,11 +600,19 @@ export function Court({
       )}
       {manual && scorer && fresh ? (
         <View style={css.card}>
+          <Text style={css.body}>
+            Enter each {sets(r) ? "set" : "game"} in team order. First to{" "}
+            {Math.ceil(r.best / 2)} wins.
+            {sets(r) ? " For a tie-break, enter 7-6 (8-6)." : ""}
+          </Text>
           <Field
             label="Game scores, separated by commas"
-            placeholder={sets(r) ? "6-4, 7-6 (8-6)" : "11-8, 11-7, 11-5"}
+            placeholder={example}
             value={final}
-            onChangeText={write}
+            onChangeText={(value) => {
+              warn("");
+              write(value);
+            }}
           />
           <Button
             active
@@ -587,10 +620,10 @@ export function Court({
             on={() => {
               if (
                 !/^\s*\d+[-–]\d+(\s*\(\d+[-–]\d+\))?(\s*,\s*\d+[-–]\d+(\s*\(\d+[-–]\d+\))?)*\s*$/.test(
-                  final,
+                  final.replace(/\s*[-–]\s*/g, "-"),
                 )
               ) {
-                warn("Use scores like 11-8, 11-6");
+                warn("Use scores like " + example);
                 return;
               }
               send("manual", {
@@ -634,10 +667,18 @@ export function Court({
           </View>
         )
       )}
-      {scorer && (live || review) && m.revision > 0 && (
-        <Button title="Undo" icon="corner-up-left" on={() => call("Undo")} />
+      {scorer &&
+        (live || review) &&
+        (m.canUndo ?? m.revision > 0) &&
+        !queue.count && (
+          <Button title="Undo" icon="corner-up-left" on={() => call("Undo")} />
+        )}
+      {m.state === "Disputed" && (
+        <Text style={css.body}>
+          This result is disputed. No ratings have changed.
+        </Text>
       )}
-      {m.impact && (
+      {m.state !== "Disputed" && m.impact && (
         <View style={css.card}>
           <Text style={css.label}>
             {m.state === "Verified" ? "Rating change" : "Projected change"}
@@ -683,12 +724,20 @@ export function Court({
           </Text>
         </View>
       )}
+      {review && !owner && (
+        <Text style={css.body}>
+          Waiting for @{m.owner} to submit the score.
+        </Text>
+      )}
       {review && owner && (
         <Button
           title={m.rated ? "Submit result" : "Save unranked result"}
           active
           on={() => send("submit")}
         />
+      )}
+      {m.state === "Pending" && !m.players.includes(user) && (
+        <Text style={css.body}>Waiting for player confirmation.</Text>
       )}
       {m.state === "Pending" && m.players.includes(user) && (
         <>
